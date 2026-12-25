@@ -91,9 +91,11 @@ class ScheduleProfileListAdapter internal constructor(context: Context) :
         holder.profileTemperatureTv.text = config.configTemperature.toString(mContext)
         holder.profileOnPlugTv.text = config.getOnPlug(mContext)
 
+        // A recycled row still has the listener of its previous schedule.
+        holder.scheduleToogleSwitch.setOnCheckedChangeListener(null)
         holder.scheduleToogleSwitch.isChecked = schedule.isEnabled
         holder.scheduleToogleSwitch.setOnCheckedChangeListener { _, isChecked ->
-            mListener.onScheduleToggle(mScheduleList[position], isChecked)
+            mListener.onScheduleToggle(schedule, isChecked)
         }
 
         holder.profileTv.text = schedule.profile.scheduleName
@@ -105,10 +107,10 @@ class ScheduleProfileListAdapter internal constructor(context: Context) :
                 setOnMenuItemClickListener {
                     when (it.itemId) {
                         R.id.schedules_option_menu_edit -> {
-                            mListener.onScheduleProfileClick(mScheduleList[position])
+                            mListener.onScheduleProfileClick(schedule)
                         }
                         R.id.schedules_option_menu_delete -> {
-                            mListener.onScheduleDeleteClick(mScheduleList[position])
+                            mListener.onScheduleDeleteClick(schedule)
                         }
                     }
                     true

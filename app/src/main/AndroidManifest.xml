@@ -70,9 +70,11 @@
         <activity android:name=".activities.ExportProfilesActivity" />
         <activity android:name=".activities.ImportProfilesActivity" />
 
+        <!-- SystemUI binds tiles from its own uid, so they must be exported;
+             the permission restricts them to the system. -->
         <service
             android:name=".services.AccProfileTileService"
-            android:exported="false"
+            android:exported="true"
             android:icon="@drawable/ic_battery_charging_80"
             android:label="Acc profile editor"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
@@ -83,7 +85,7 @@
 
         <service
             android:name=".services.AccdTileService"
-            android:exported="false"
+            android:exported="true"
             android:icon="@drawable/ic_battery_charging_80"
             android:label="Accd manager"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

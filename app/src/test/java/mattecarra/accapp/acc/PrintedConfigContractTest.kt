@@ -1,6 +1,7 @@
 package mattecarra.accapp.acc
 
 import mattecarra.accapp.acc.v202107280.AccHandler
+import mattecarra.accapp.models.AccConfig
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files
@@ -42,7 +43,9 @@ class PrintedConfigContractTest {
                 writeText("#!/bin/sh\nprintf '%s\\n' \"\$@\"\n")
                 setExecutable(true)
             }
-            for (command in listOf(handler.getUpdateAccOnBootCommand(hook), handler.getUpdateAccOnPluggedCommand(hook))) {
+            for (command in listOf(
+                handler.getUpdateConfigCommand(AccConfig(configOnBoot = hook), noSettings.copy(sendOnBoot = true))!!,
+                handler.getUpdateConfigCommand(AccConfig(configOnPlug = hook), noSettings.copy(sendOnPlug = true))!!)) {
                 val process = ProcessBuilder("sh", "-c", command.replace("/dev/.vr25/acc/acca", "'${executable.absolutePath}'")).start()
                 val arguments = process.inputStream.bufferedReader().readLines()
                 assertEquals(0, process.waitFor())

@@ -16,7 +16,7 @@ class NgEngineContractTest {
         assertEquals(setOf("resume-temperature", "ng-notifications"), contract.capabilities)
         val handler = Acc.getAccInterfaceForversion(1, contract)
         assertTrue(handler.usesResumeTemperature)
-        assertTrue(handler.getUpdateAccTemperatureCommand(mattecarra.accapp.models.AccConfig.ConfigTemperature(35, 50))
+        assertTrue(temperatureCommand(handler, mattecarra.accapp.models.AccConfig.ConfigTemperature(35, 50))
             .contains("resume_temp=45"))
     }
 
@@ -32,7 +32,7 @@ class NgEngineContractTest {
     @Test fun nonNgMetadataRetainsLegacyHandling() {
         assertNull(NgEngineContract.parse("versionCode=202107280"))
         assertNull(NgEngineContract.parse(""))
-        assertTrue(Acc.getAccInterfaceForversion(202107280).getUpdateAccTemperatureCommand(
+        assertTrue(temperatureCommand(Acc.getAccInterfaceForversion(202107280),
             mattecarra.accapp.models.AccConfig.ConfigTemperature()).contains("max_temp_pause="))
     }
 

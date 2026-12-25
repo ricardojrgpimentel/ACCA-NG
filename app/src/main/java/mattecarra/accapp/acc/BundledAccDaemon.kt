@@ -36,6 +36,8 @@ object BundledAccDaemon {
         throw IOException("ACC daemon missing from bundle")
     }
 
-    fun hash(context: Context): String = MessageDigest.getInstance("SHA-256")
-        .digest(bytes(context)).joinToString("") { "%02x".format(it.toInt() and 255) }
+    @Volatile private var cachedHash: String? = null
+
+    fun hash(context: Context): String = cachedHash ?: MessageDigest.getInstance("SHA-256")
+        .digest(bytes(context)).joinToString("") { "%02x".format(it.toInt() and 255) }.also { cachedHash = it }
 }

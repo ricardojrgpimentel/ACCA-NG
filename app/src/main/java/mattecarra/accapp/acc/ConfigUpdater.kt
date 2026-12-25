@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import mattecarra.accapp.acc._interface.AccInterface
 import mattecarra.accapp.models.AccConfig
 import mattecarra.accapp.utils.LogExt
+import mattecarra.accapp.utils.RootShell
 
 const val TAG = "ConfigUpdater()"
 
@@ -48,78 +49,40 @@ data class ConfigUpdaterEnable(  // primary constructor, all values as TRUE
 
 data class ConfigUpdater(val accConfig: AccConfig, val cue: ConfigUpdaterEnable)
 {
-    suspend fun execute(acc: AccInterface): ConfigUpdateResult = withContext(Dispatchers.IO) {
+    private fun voltageCommand(acc: AccInterface) =
+        if (cue.sendVoltage) acc.getUpdateAccVoltControlCommand(accConfig.configVoltage.max) else null
+
+    private fun currentCommand(acc: AccInterface) =
+        if (cue.sendCurrMax) acc.getUpdateAccCurrentMaxCommand(accConfig.configCurrMax) else null
+
+    suspend fun execute(acc: AccInterface,
+                        run: (String) -> Boolean = { RootShell.exec(it).isSuccess }): ConfigUpdateResult = withContext(Dispatchers.IO) {
 
         LogExt().d(TAG, "pEnable: $cue")
         LogExt().d(TAG, "pAcc: $accConfig")
 
-        val capacityUpdate = cue.sendCapacity && acc.updateAccCapacity(accConfig.configCapacity.shutdown, accConfig.configCoolDown?.atPercent ?: 101, accConfig.configCapacity.resume, accConfig.configCapacity.pause)
-        val voltControl = cue.sendVoltage && acc.updateAccVoltControl(accConfig.configVoltage.controlFile, accConfig.configVoltage.max)
-        val currentMax = cue.sendCurrMax && acc.updateAccCurrentMaxCommand(accConfig.configCurrMax)
-        val temper = cue.sendTemperature && acc.updateAccTemperature(accConfig.configTemperature)
-        val coolDown = cue.sendCoolDown && acc.updateAccCoolDown(accConfig.configCoolDown?.charge, accConfig.configCoolDown?.pause )
-        val resetUnplugged = cue.sendResetUnplugged && acc.updateResetUnplugged(accConfig.configResetUnplugged)
-        val resetBSOnPause = cue.sendResetBsOnPause && acc.updateResetOnPause(accConfig.configResetBsOnPause)
-        val onBootUpdateSuccessful = cue.sendOnBoot && acc.updateAccOnBoot(accConfig.configOnBoot)
-        val onPlugged = cue.sendOnPlug && acc.updateAccOnPlugged(accConfig.configOnPlug)
-        val chargingSwitch = cue.sendChargeSwitch && acc.updateAccChargingSwitch(accConfig.configChargeSwitch, accConfig.configIsAutomaticSwitchingEnabled)
-        val prioritizeBatteryIdleMode = cue.sendBatteryIdleMode && acc.updatePrioritizeBatteryIdleMode(accConfig.prioritizeBatteryIdleMode)
+        val settings = status(acc.getUpdateConfigCommand(accConfig, cue), run)
+        // The settings are saved together or not at all. Do not change the
+        // power limits of a profile whose settings were rejected.
+        val runLimit: (String) -> Boolean = { settings != ConfigUpdateStatus.STATUS_FAIL && run(it) }
+        val result = ConfigUpdateResult(settings,
+            status(voltageCommand(acc), runLimit),
+            status(currentCommand(acc), runLimit))
 
-        LogExt().d(TAG, (if(!cue.sendCapacity) "[off]" else if (capacityUpdate) "[ok]" else "[fail]")+" capacity: ${accConfig.configCapacity}")
-        LogExt().d(TAG, (if(!cue.sendVoltage) "[off]" else if (voltControl) "[ok]" else "[fail]")+" voltage: ${accConfig.configVoltage}")
-        LogExt().d(TAG, (if(!cue.sendCurrMax) "[off]" else if (currentMax) "[ok]" else "[fail]")+" currentMax: ${accConfig.configCurrMax}")
-        LogExt().d(TAG, (if(!cue.sendTemperature) "[off]" else if (temper) "[ok]" else "[fail]")+" temperature: ${accConfig.configTemperature}")
-        LogExt().d(TAG, (if(!cue.sendCoolDown) "[off]" else if (coolDown) "[ok]" else "[fail]")+" coolDown: ${accConfig.configCoolDown}")
-        LogExt().d(TAG, (if(!cue.sendResetUnplugged) "[off]" else if (resetUnplugged) "[ok]" else "[fail]")+" resetUnplugged: ${accConfig.configResetUnplugged}")
-        LogExt().d(TAG, (if(!cue.sendResetBsOnPause) "[off]" else if (resetBSOnPause) "[ok]" else "[fail]")+" resetBSOnPause: ${accConfig.configResetBsOnPause}")
-        LogExt().d(TAG, (if(!cue.sendOnBoot) "[off]" else if (onBootUpdateSuccessful) "[ok]" else "[fail]")+" onBoot: ${accConfig.configOnBoot}")
-        LogExt().d(TAG, (if(!cue.sendOnPlug) "[off]" else if (onPlugged) "[ok]" else "[fail]")+" onPlugged: ${accConfig.configOnPlug}")
-        LogExt().d(TAG, (if(!cue.sendChargeSwitch) "[off]" else if (chargingSwitch) "[ok]" else "[fail]")+" chargingSwitch: ${accConfig.configChargeSwitch}")
-        LogExt().d(TAG, (if(!cue.sendBatteryIdleMode) "[off]" else if (prioritizeBatteryIdleMode) "[ok]" else "[fail]")+" batteryIdleMode: ${accConfig.prioritizeBatteryIdleMode}")
-
-        val temp = ConfigUpdateResult(
-            capacityUpdateSuccessful = if (cue.sendCapacity) (if (capacityUpdate) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            voltControlUpdateSuccessful = if (cue.sendVoltage) (if (voltControl) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            currentMaxUpdateSuccessful = if (cue.sendCurrMax) (if (currentMax) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            tempUpdateSuccessful = if (cue.sendTemperature) (if (temper) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            coolDownUpdateSuccessful = if (cue.sendCoolDown) (if (coolDown) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            resetUnpluggedUpdateSuccessful = if (cue.sendResetUnplugged) (if (resetUnplugged) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            resetBSOnPauseSuccessful = if (cue.sendResetBsOnPause) (if (resetBSOnPause) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            onBootUpdateSuccessful = if (cue.sendOnBoot) (if (onBootUpdateSuccessful) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            onPluggedUpdateSuccessful = if (cue.sendOnPlug) (if (onPlugged) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            chargingSwitchUpdateSuccessful = if (cue.sendChargeSwitch) (if (chargingSwitch) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-            prioritizeBatteryIdleModeSuccessful = if (cue.sendBatteryIdleMode) (if (prioritizeBatteryIdleMode) ConfigUpdateStatus.STATUS_OK else ConfigUpdateStatus.STATUS_FAIL ) else ConfigUpdateStatus.STATUS_OFF,
-        )
-
-        LogExt().d(TAG, "ConfigUpdateResult()=${temp.isSuccessful()}")
-
-        temp
+        LogExt().d(TAG, "$result, successful=${result.isSuccessful()}")
+        result
     }
 
-    fun concatenateCommands(acc: AccInterface): String
-    {
-        return arrayOf(
-            acc.getUpdateAccCapacityCommand(
-                accConfig.configCapacity.shutdown,
-                accConfig.configCoolDown?.atPercent ?: 101,
-                accConfig.configCapacity.resume,
-                accConfig.configCapacity.pause ),
-            acc.getUpdateAccVoltControlCommand(
-                accConfig.configVoltage.controlFile,
-                accConfig.configVoltage.max ),
-            acc.getUpdateAccCurrentMaxCommand(accConfig.configCurrMax),
-            acc.getUpdateAccTemperatureCommand(accConfig.configTemperature),
-            acc.getUpdateAccCoolDownCommand(
-                accConfig.configCoolDown?.charge,
-                accConfig.configCoolDown?.pause ),
-            acc.getUpdateResetUnpluggedCommand(accConfig.configResetUnplugged),
-            acc.getUpdateResetOnPauseCommand(accConfig.configResetBsOnPause),
-            acc.getUpdateAccOnBootCommand(accConfig.configOnBoot),
-            acc.getUpdateAccOnPluggedCommand(accConfig.configOnPlug),
-            acc.getUpdateAccChargingSwitchCommand(accConfig.configChargeSwitch, accConfig.configIsAutomaticSwitchingEnabled),
-            acc.getUpdatePrioritizeBatteryIdleModeCommand(accConfig.prioritizeBatteryIdleMode)
-        ).joinToString("; ")
+    private fun status(command: String?, run: (String) -> Boolean) = when {
+        command == null -> ConfigUpdateStatus.STATUS_OFF
+        run(command) -> ConfigUpdateStatus.STATUS_OK
+        else -> ConfigUpdateStatus.STATUS_FAIL
     }
+
+    /** The same commands as [execute], for schedules and scripts. */
+    fun concatenateCommands(acc: AccInterface): String =
+        listOfNotNull(acc.getUpdateConfigCommand(accConfig, cue), voltageCommand(acc), currentCommand(acc))
+            .joinToString("; ")
 }
 
 /**
@@ -131,31 +94,10 @@ enum class ConfigUpdateStatus { STATUS_OFF, STATUS_OK, STATUS_FAIL }
  * Data class for returning and interpreting update results when applying new values.
  */
 data class ConfigUpdateResult(
-    val capacityUpdateSuccessful: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val voltControlUpdateSuccessful: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val currentMaxUpdateSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val tempUpdateSuccessful: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val coolDownUpdateSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val resetUnpluggedUpdateSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val resetBSOnPauseSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val onBootUpdateSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val onPluggedUpdateSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val chargingSwitchUpdateSuccessful:  ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
-    val prioritizeBatteryIdleModeSuccessful: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF
+    val settings: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
+    val voltage: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF,
+    val current: ConfigUpdateStatus = ConfigUpdateStatus.STATUS_OFF
 ) {
-
-    fun isSuccessful(): Boolean
-    {
-        return currentMaxUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-         && resetBSOnPauseSuccessful != ConfigUpdateStatus.STATUS_FAIL
-         && prioritizeBatteryIdleModeSuccessful != ConfigUpdateStatus.STATUS_FAIL
-         && capacityUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-         && voltControlUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-                && tempUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-            && coolDownUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-      && resetUnpluggedUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-              && onBootUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-           && onPluggedUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-      && chargingSwitchUpdateSuccessful != ConfigUpdateStatus.STATUS_FAIL
-    }
+    fun isSuccessful(): Boolean =
+        listOf(settings, voltage, current).none { it == ConfigUpdateStatus.STATUS_FAIL }
 }

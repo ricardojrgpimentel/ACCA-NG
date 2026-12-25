@@ -4,8 +4,6 @@ import android.content.Context
 import com.topjohnwu.superuser.Shell
 import mattecarra.accapp.utils.RootShell
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import mattecarra.accapp.CurrentUnit
 import mattecarra.accapp.Preferences
@@ -16,7 +14,6 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URL
-import kotlin.math.abs
 
 object Acc {
     // ACC-NG release code is independent of its tested upstream config schema.
@@ -36,27 +33,11 @@ object Acc {
     private fun filesDir(): File =
         appFilesDir ?: File("/data/data/mattecarra.accapp/files")
 
-    /*
-    * This method returns the name of the package with a compatible AccInterface
-    * Note: there won't be a package per version. There will be a package for every uncompatible version
-    * Ex: if releases from 201903071->201907211 are all compatible there will only be a package, but if a new release is incompatible a new package is created
-    * */
     internal fun getAccInterfaceForversion(v: Int, contract: NgEngineContract? = null): AccInterface {
-        if (contract != null) {
-            if (!contract.supportsConfig) throw java.io.IOException("Unsupported ACC-NG API/configuration schema")
-            return mattecarra.accapp.acc.v202107280.AccHandler(v, contract)
-        }
-        return when {
-            v >= 202107280 -> mattecarra.accapp.acc.v202107280.AccHandler(v)
-            v >= 202007220 -> mattecarra.accapp.acc.v202107280.AccHandler(v)
-            v >= 202007030 -> mattecarra.accapp.acc.v202007030.AccHandler(v)
-            v >= 202006140 -> mattecarra.accapp.acc.v202006140.AccHandler(v)
-            v >= 202002290 -> mattecarra.accapp.acc.v202002290.AccHandler(v)
-            v >= 202002170 -> mattecarra.accapp.acc.v202002170.AccHandler(v)
-            v >= 201910130 -> mattecarra.accapp.acc.v201910132.AccHandler(v)
-            v >= 201903071 -> mattecarra.accapp.acc.v201903071.AccHandler(v)
-            else           -> mattecarra.accapp.acc.legacy.AccHandler(v)/* This is used for all the versions before v20190371*/
-        }
+        if (contract != null && !contract.supportsConfig)
+            throw java.io.IOException("Unsupported ACC-NG API/configuration schema")
+        // Other engines are replaced by ACC-NG during setup, before they are used.
+        return mattecarra.accapp.acc.v202107280.AccHandler(v, contract)
     }
 
     @Volatile
@@ -69,10 +50,11 @@ object Acc {
                 return tempInstance
             }
 
-            synchronized(this) {
-                // Create acc instance here
-                initAcc(filesDir())
-                return createAccInstance()
+            return synchronized(this) {
+                INSTANCE ?: run {
+                    initAcc(filesDir())
+                    createAccInstance()
+                }
             }
         }
 
@@ -85,13 +67,13 @@ object Acc {
         return RootShell.exec("test -f ${File(installationDir, "acc/service.sh").absolutePath}").isSuccess
     }
 
-    fun isInstalledAccOutdated(): Boolean = runBlocking {
+    suspend fun isInstalledAccOutdated(): Boolean = withContext(Dispatchers.IO) {
         !AccNg.isInstalled() || (instance.getAccVersion()?.let { it < bundledVersion } ?: true)
     }
 
     fun initAcc(installationDir: File): Boolean {
         return if(isAccInstalled(installationDir))
-            RootShell.exec("[ -f /dev/.vr25/acc/acca ] || ${File(installationDir, "acc/service.sh").absolutePath}").isSuccess
+            RootShell.execScript("[ -f /dev/.vr25/acc/acca ] || exec ${File(installationDir, "acc/service.sh").absolutePath}").isSuccess
         else
             false
     }
@@ -158,55 +140,26 @@ object Acc {
             val res = RootShell.exec("sh ${installShFile.absolutePath} acc", RootShell.LONG_TIMEOUT_SECS)
 
             if (!res.isSuccess) return@withContext res
-            val version = getAccVersion() ?: throw java.lang.Exception("ACC installation failed")
+            if (getAccVersion() == null) throw java.lang.Exception("ACC installation failed")
             check(AccNg.isInstalled()) { "Installed engine is not ACC-NG" }
             createAccInstance()
             // Notices use the app language; configuration/profile writes keep it.
             AccNg.setNotificationLanguage(context)
             if (!ModernAccDaemon.start()) throw java.io.IOException("ACC-NG daemon did not start")
 
-            if (version >= 202107280) {
-                // The modern handler normalises A/V readings to micro units.
-                // Every reinstall must preserve that scale even after the
-                // dashboard's one-time unit migration has already run.
-                val preferences = Preferences(context)
-                preferences.currentInputUnitOfMeasure = CurrentUnit.uA
-                preferences.voltageInputUnitOfMeasure = VoltageUnit.uV
-                preferences.unitsMicroMigrationDone = true
-            } else if(version >= 202002292) {
-                val preferences = Preferences(context)
-                preferences.currentInputUnitOfMeasure = CurrentUnit.A
-                preferences.voltageInputUnitOfMeasure = VoltageUnit.V
-            } else if(version >= 202002290) {
-                val preferences = Preferences(context)
-                preferences.currentInputUnitOfMeasure = CurrentUnit.mA
-                preferences.voltageInputUnitOfMeasure = VoltageUnit.V
-            } else {
-                calibrateMeasurements(context)
-            }
+            // The handler normalises A/V readings to micro units. Every reinstall
+            // must preserve that scale even after the dashboard's one-time unit
+            // migration has already run.
+            val preferences = Preferences(context)
+            preferences.currentInputUnitOfMeasure = CurrentUnit.uA
+            preferences.voltageInputUnitOfMeasure = VoltageUnit.uV
+            preferences.unitsMicroMigrationDone = true
 
             res
         } catch (ex: java.lang.Exception) {
             ex.printStackTrace()
             null
         }
-    }
-
-    private suspend fun calibrateMeasurements(context: Context) = withContext(Dispatchers.IO) {
-
-        var microVolts = 0
-        var microAmpere = 0
-
-        for (i in 0..10) {
-            val batteryInfo = Acc.instance.getBatteryInfo()
-            if(batteryInfo.getRawVoltageNow() > 1000000) microVolts++
-            if(abs(batteryInfo.getRawCurrentNow()) > 10000) microAmpere++
-            delay(250)
-        }
-
-        val preferences = Preferences(context)
-        preferences.currentInputUnitOfMeasure = if(microAmpere >= 6) CurrentUnit.uA else CurrentUnit.mA
-        preferences.voltageInputUnitOfMeasure = if(microVolts >= 6)  VoltageUnit.uV else VoltageUnit.mV
     }
 
     private fun getAccVersion(): Int? {

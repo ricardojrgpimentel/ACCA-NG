@@ -21,6 +21,8 @@ object RootShell {
     /** For operations that legitimately take longer (switch testing). */
     const val LONG_TIMEOUT_SECS = 60
 
+    /** Runs one command. `timeout` covers only the first command of a list, so
+     * use [execScript] for anything with `||`, `&&`, `;` or a substitution. */
     fun exec(cmd: String, timeoutSecs: Int = DEFAULT_TIMEOUT_SECS): Shell.Result =
         execute(cmd, cmd, timeoutSecs)
 

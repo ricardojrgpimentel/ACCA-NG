@@ -30,7 +30,7 @@ class TemperatureConfigTest {
     )
 
     @Test fun oldCooldownProfileWritesDegreesInsteadOfLegacySeconds() {
-        val command = modern.getUpdateAccTemperatureCommand(oldProfile().configTemperature)
+        val command = temperatureCommand(modern, oldProfile().configTemperature)
         assertTrue(command.contains("resume_temp=40"))
         assertFalse(command.contains("max_temp_pause"))
         assertFalse(command.contains("90"))
@@ -48,12 +48,12 @@ class TemperatureConfigTest {
     @Test fun modernResumeOverrideSurvivesReadWriteRoundTrip() {
         val parsed = modern.parseConfig(printed("40r"))
         assertTrue(parsed.configTemperature.resumeTemperatureOverridesCapacity)
-        assertTrue(modern.getUpdateAccTemperatureCommand(parsed.configTemperature).endsWith("resume_temp=40r"))
+        assertTrue(temperatureCommand(modern, parsed.configTemperature).endsWith("resume_temp=40r"))
     }
 
     @Test fun legacyEngineStillUsesPauseSeconds() {
         val legacy = AccHandler(202107280)
-        assertTrue(legacy.getUpdateAccTemperatureCommand(oldProfile().configTemperature).contains("max_temp_pause=90"))
+        assertTrue(temperatureCommand(legacy, oldProfile().configTemperature).contains("max_temp_pause=90"))
         assertNull(legacy.parseConfig(printed()).configTemperature.resumeTemperature)
         assertEquals(45, legacy.parseConfig(printed()).configTemperature.pause)
     }
@@ -68,7 +68,7 @@ class TemperatureConfigTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun invalidExplicitResumeIsRejected() {
-        TemperatureConfig.command(AccConfig.ConfigTemperature(40, 45, resumeTemperature = 90))
+        TemperatureConfig.arguments(AccConfig.ConfigTemperature(40, 45, resumeTemperature = 90))
     }
 
     @Test fun modernScriptUsesSameTemperatureCommandAsInteractiveApply() {

@@ -29,6 +29,12 @@ class WidgetService : Service(), OnAdvWidgetInterface
     private var isPowerConnected = false
     private var isScreenOn = false
 
+    private companion object
+    {
+        const val CHARGING_UPDATE_MS = 10_000L
+        const val POWER_CHANGE_DELAY_MS = 2_000L
+    }
+
     override fun onBind(intent: Intent?): IBinder?
     {
         return null
@@ -44,7 +50,9 @@ class WidgetService : Service(), OnAdvWidgetInterface
         startAsForeground()
         mScreenService = getSystemService(POWER_SERVICE) as PowerManager
         mWidgetHandler = HandlerCompat.createAsync(Looper.getMainLooper())
-        isScreenOn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) mScreenService.isInteractive else mScreenService.isScreenOn
+        isScreenOn = mScreenService.isInteractive
+        isPowerConnected = (registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         registerWidgetReceiver()
     }
 
@@ -86,30 +94,14 @@ class WidgetService : Service(), OnAdvWidgetInterface
 
             WIDGET_ONE_UPDATE ->
             {
-                if (mAdvWidgetReceiver != null && isScreenOn) // HAS widget + ScreenON + PowerON = Update)
-                {
-                    isPowerConnected = intent.getBooleanExtra("isCharging", isPowerConnected)
-
-                    if (isPowerConnected) // power connected
-                    {
-                        LogExt().d(javaClass.simpleName, ".onStartCommand(): Screen+Power=True, send MSG with 2000 ms delay ")
-                        mWidgetHandler.sendMessageDelayed(Message.obtain(mWidgetHandler, Runnable {
-                            mWidgetHandler.removeCallbacksAndMessages(null)
-                            LogExt().d(javaClass.simpleName, "MainLooperRunnable(): Clear all MSG, send WIDGET_ONE_UPDATE")
-                            sendBroadcast(Intent(this, BatteryInfoWidget::class.java).setAction(WIDGET_ONE_UPDATE).putExtras(intent))
-                        }), 2500)
-                    }
-                    else // NO connected
-                    {
-                        LogExt().d(javaClass.simpleName, ".onStartCommand(): Power=False, send WIDGET_ONE_UPDATE")
-                        sendBroadcast(Intent(this, BatteryInfoWidget::class.java).setAction(WIDGET_ONE_UPDATE).putExtras(intent))
-                    }
-                }
+                isPowerConnected = intent.getBooleanExtra("isCharging", isPowerConnected)
+                if (mAdvWidgetReceiver != null && isScreenOn && isPowerConnected) updateWidgets(CHARGING_UPDATE_MS)
             }
 
             WIDGET_ALL_DISABLED ->
             {
-                stopSelf()
+                // A widget may have been added again before this arrived.
+                if (BatteryInfoWidget().getAppWidgetIds(this).isEmpty()) stopSelf(startId)
             }
         }
 
@@ -166,13 +158,27 @@ class WidgetService : Service(), OnAdvWidgetInterface
     override fun onScreen(screenOn: Boolean)
     {
         isScreenOn = screenOn
-        if (isScreenOn && isPowerConnected) sendBroadcast(Intent(this, BatteryInfoWidget::class.java).setAction(WIDGET_ALL_UPDATE))
+        if (!isScreenOn) mWidgetHandler.removeCallbacks(updateWidgets)
+        else if (isPowerConnected) updateWidgets(0)
     }
 
     override fun onPowerState(connectOn: Boolean)
     {
         isPowerConnected = connectOn
-        if (isPowerConnected && isScreenOn) sendBroadcast(Intent(this, BatteryInfoWidget::class.java).setAction(WIDGET_ALL_UPDATE))
+        // Also after unplugging, or the widget would keep saying "charging".
+        // The battery driver takes a moment to report the new state.
+        if (isScreenOn || !isPowerConnected) updateWidgets(POWER_CHANGE_DELAY_MS)
+    }
+
+    private val updateWidgets = Runnable {
+        sendBroadcast(Intent(this, BatteryInfoWidget::class.java).setAction(WIDGET_ALL_UPDATE))
+    }
+
+    /** All widgets share one pending update, however many of them asked for it. */
+    private fun updateWidgets(delayMs: Long)
+    {
+        mWidgetHandler.removeCallbacks(updateWidgets)
+        mWidgetHandler.postDelayed(updateWidgets, delayMs)
     }
 
     //--------------------------------------------------------------------

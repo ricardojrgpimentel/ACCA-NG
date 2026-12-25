@@ -52,24 +52,26 @@ class DashboardViewModel : ViewModel() {
             ensureMicroInputUnits()
             while (true) {
                 if (dashboard.hasActiveObservers()) {
-                    refresh()
-                }
-                delay(2000)
+                    refresh(force = false)
+                    // Values barely move on battery; every reading costs root processes.
+                    delay(if ((dashboard.value?.plugged ?: 1) != 0) 2000 else 5000)
+                } else delay(1000)
             }
         }
     }
 
-    suspend fun refresh() = refreshMutex.withLock {
-        val daemon = try {
-            Acc.instance.isAccdRunning()
-        } catch (ex: CancellationException) { throw ex
-        } catch (ex: Exception) { null }
-        daemonRunning.value = daemon
+    /** @param force also reread the ACC state, e.g. after a command, not only the battery. */
+    suspend fun refresh(force: Boolean = true) = refreshMutex.withLock {
         val healthNow = SystemClock.elapsedRealtime()
-        if (healthUpdatedAt == null || healthNow - healthUpdatedAt!! >= 10_000) {
+        if (force || healthUpdatedAt == null || healthNow - healthUpdatedAt!! >= 10_000) {
             val snapshot = try { AccTroubleshooter.read() }
                 catch (ex: CancellationException) { throw ex }
                 catch (ex: Exception) { AccHealthSnapshot() }
+            // The health report already includes the daemon state.
+            daemonRunning.value = snapshot.running ?: try {
+                Acc.instance.isAccdRunning()
+            } catch (ex: CancellationException) { throw ex
+            } catch (ex: Exception) { null }
             val hash = withContext(Dispatchers.IO) { BundledAccDaemon.hash(MainApplication.appContext) }
             health.value = healthTracker.evaluate(snapshot, hash, healthNow)
             healthUpdatedAt = healthNow
@@ -98,7 +100,7 @@ class DashboardViewModel : ViewModel() {
             } catch (ex: Exception) { /* Keep the last available diagnostics. */ }
             diagnosticsUpdatedAt = now
         }
-        dashboard.value = DashboardValues(batteryInfo, daemon,
+        dashboard.value = DashboardValues(batteryInfo, daemonRunning.value,
             batteryState?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)?.takeIf { it >= 0 },
             batteryState?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)?.takeIf { it >= 0 },
             diagnostics, power, batteryReadingFresh)

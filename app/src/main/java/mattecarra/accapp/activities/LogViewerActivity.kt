@@ -16,7 +16,9 @@ import mattecarra.accapp.R
 import mattecarra.accapp.adapters.LogRecyclerViewAdapter
 import mattecarra.accapp.databinding.ActivityLogViewerBinding
 import mattecarra.accapp.utils.LogExt
-import java.util.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class LogViewerActivity : AppCompatActivity()
 {
@@ -24,7 +26,9 @@ class LogViewerActivity : AppCompatActivity()
     private lateinit var adapter: LogRecyclerViewAdapter
     private lateinit var linearLayoutManager: LinearLayoutManager
     private var onBottom = true
-    private lateinit var job: Shell.Job
+    // Following the log never ends, so it needs a shell of its own.
+    @Volatile private var logShell: Shell? = null
+    @Volatile private var closed = false
     private var isPaused = false
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -78,7 +82,7 @@ class LogViewerActivity : AppCompatActivity()
 
         linearLayoutManager = LinearLayoutManager(this)
         binding.logRecycler.layoutManager = linearLayoutManager
-        adapter = LogRecyclerViewAdapter(ArrayList(), clickerListener)
+        adapter = LogRecyclerViewAdapter(clickerListener)
         if (savedInstanceState != null){
             isPaused = savedInstanceState.getBoolean("paused")
             onBottom = savedInstanceState.getBoolean("onBottom")
@@ -94,6 +98,11 @@ class LogViewerActivity : AppCompatActivity()
         binding.logButtonPause.setImageResource(if (isPaused) R.drawable.ic_baseline_play_arrow_24 else R.drawable.ic_baseline_pause_24)
         binding.logButtonPause.setOnClickListener {
             isPaused = !isPaused
+            if (!isPaused) {
+                adapter.showPending()
+                if (onBottom) scrollToBottom()
+                setTitleCount(adapter.itemCount)
+            }
             binding.logButtonPause.setImageResource(if (isPaused) R.drawable.ic_baseline_play_arrow_24 else R.drawable.ic_baseline_pause_24)
         }
 
@@ -112,24 +121,36 @@ class LogViewerActivity : AppCompatActivity()
             }
         })
 
-        job = Shell.su("acc -L").to(object : CallbackList<String>()
+        val output = object : CallbackList<String>()
+        {
+            override fun onAddElement(e: String?)
             {
-                override fun onAddElement(e: String?)
-                {
-                    e?.let {
-                        adapter.add(it, !isPaused)
-                        if (!isPaused && onBottom) scrollToBottom()
-                        setTitleCount(adapter.lines.size)
-                    }
-                }
+                // CallbackList also stores what it receives; keep only the bounded copy.
+                clear()
+                if (e == null || closed) return
+                adapter.add(e, !isPaused)
+                if (!isPaused && onBottom) scrollToBottom()
+                setTitleCount(adapter.itemCount)
+            }
+        }
 
-            })
-
-        job.submit { println(it.code) }
+        // Not tied to this activity's job: the shell must be closed even if
+        // the screen is left while it is still starting.
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val shell = Shell.newInstance()
+                logShell = shell
+                if (closed) shell.close()
+                else shell.newJob().add("exec /dev/.vr25/acc/acc -L").to(output).submit()
+            } catch (ex: Exception) {
+                LogExt().e("LogViewerActivity", "Unable to follow the ACC log: $ex")
+            }
+        }
     }
 
     override fun onDestroy() {
-        Shell.getCachedShell()?.close()
+        closed = true
+        logShell?.let { shell -> CoroutineScope(Dispatchers.IO).launch { shell.close() } }
         super.onDestroy()
     }
 }
