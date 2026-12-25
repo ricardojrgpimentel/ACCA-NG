@@ -1,0 +1,1 @@
+Make schedules reliable, including at boot, and fix deleting one schedule removing others. Quick Settings tiles work again. Save settings in one step, reduce root and widget work, and cut the APK size by more than half.

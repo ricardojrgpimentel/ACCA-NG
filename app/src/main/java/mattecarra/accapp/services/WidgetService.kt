@@ -10,9 +10,13 @@ import android.os.*
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.os.HandlerCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import mattecarra.accapp.R
 import mattecarra.accapp.receivers.AdvWidgetReceiver
 import mattecarra.accapp.utils.LogExt
+import mattecarra.accapp.utils.RootShell
 import xml.*
 
 interface OnAdvWidgetInterface
@@ -28,6 +32,7 @@ class WidgetService : Service(), OnAdvWidgetInterface
     private lateinit var mWidgetHandler: Handler
     private var isPowerConnected = false
     private var isScreenOn = false
+    private var isInForeground = false
 
     private companion object
     {
@@ -75,6 +80,7 @@ class WidgetService : Service(), OnAdvWidgetInterface
                 .setOngoing(true)
                 .build()
             startForeground(WIDGET_FGS_ID, notification)
+            isInForeground = true
         } catch (ex: Exception) {
             LogExt().e(javaClass.simpleName, "startAsForeground failed: $ex")
         }
@@ -84,17 +90,18 @@ class WidgetService : Service(), OnAdvWidgetInterface
     {
         super.onStartCommand(intent, flags, startId)
         LogExt().d(javaClass.simpleName, ".onStartCommand(): "+intent?.action)
+        if (!isInForeground) startAsForeground()
+        // Android restarted the service in the background, without that right.
+        if (!isInForeground && intent == null) startWithRoot(applicationContext, WIDGET_ALL_ENABLED)
 
         when(intent?.action)
         {
-            WIDGET_ALL_ENABLED ->
+            // No intent: Android restarted the service after killing the process.
+            null, WIDGET_ALL_ENABLED, WIDGET_ONE_UPDATE ->
             {
                 registerWidgetReceiver()
-            }
-
-            WIDGET_ONE_UPDATE ->
-            {
-                isPowerConnected = intent.getBooleanExtra("isCharging", isPowerConnected)
+                // Depends on the charger, not on the reported status: with a weak
+                // charger the battery may discharge for a moment.
                 if (mAdvWidgetReceiver != null && isScreenOn && isPowerConnected) updateWidgets(CHARGING_UPDATE_MS)
             }
 
@@ -159,7 +166,7 @@ class WidgetService : Service(), OnAdvWidgetInterface
     {
         isScreenOn = screenOn
         if (!isScreenOn) mWidgetHandler.removeCallbacks(updateWidgets)
-        else if (isPowerConnected) updateWidgets(0)
+        else updateWidgets(0)
     }
 
     override fun onPowerState(connectOn: Boolean)
@@ -195,9 +202,29 @@ class WidgetService : Service(), OnAdvWidgetInterface
                 ContextCompat.startForegroundService(context, intent)
             else context.startService(intent)
         }
-        catch (ignored: Exception)
+        catch (ex: Exception)
         {
-            LogExt().e(javaClass.simpleName, "Error starting WidgetService: $ignored")
+            LogExt().e(javaClass.simpleName, "Error starting WidgetService: $ex")
+            // Nothing to stop when it is not running.
+            if (intent.action != WIDGET_ALL_DISABLED) startWithRoot(context, WIDGET_ALL_ENABLED)
+        }
+    }
+
+    /**
+     * Android 12+ refuses to start a foreground service while the app is in the
+     * background, which is the normal case for a widget. Root may start it.
+     */
+    private fun startWithRoot(context: Context, action: String)
+    {
+        val component = "${context.packageName}/${WidgetService::class.java.name}"
+        val user = Process.myUid() / 100_000
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val result = RootShell.exec("am start-foreground-service --user $user -n $component -a $action")
+                if (!result.isSuccess) LogExt().e("WidgetService", "Root could not start the service: ${result.err}")
+            } catch (ex: Exception) {
+                LogExt().e("WidgetService", "Root could not start the service: $ex")
+            }
         }
     }
 

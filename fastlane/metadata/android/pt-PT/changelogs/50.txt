@@ -1,0 +1,1 @@
+Agendamentos mais fiáveis, também no arranque, e apagar um já não remove outros. Os mosaicos das Definições rápidas voltam a funcionar. Definições guardadas num só passo, menos trabalho de root e do widget, e APK com menos de metade do tamanho.
