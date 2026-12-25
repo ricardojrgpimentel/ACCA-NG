@@ -42,6 +42,25 @@ class ModuleInstallerTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun moduleAlreadyInstalledIsLinkedToTheAppAndNotToTheExtraction() {
+        val root = Files.createTempDirectory("module-link-").toFile()
+        try {
+            val app = root.resolve("app").apply { mkdirs() }
+            val extraction = app.resolve(".extract/djs-1").apply { mkdirs() }
+            val module = root.resolve("modules/djs").apply { mkdirs() }
+            for (dir in listOf(extraction, module)) dir.resolve("module.prop").writeText("id=djs\nversionCode=1\n")
+            val installer = File("src/main/res/raw/install").readText()
+            val block = "case \"\$original_dir\" in" + installer.substringAfter("case \"\$original_dir\" in").substringBefore("\n# install \${1")
+            val script = "id=acc; domain=modules; src_dir=djs-1; original_dir='$app'\n" +
+                block.replace("/data/adb/", "$root/").replace("/data/data/*|/data/user/*", "*") + "\nexit 9"
+            val process = ProcessBuilder("sh", "-c", script, "sh", "djs")
+                .directory(extraction.parentFile).redirectErrorStream(true).start()
+            process.inputStream.bufferedReader().readText()
+            assertEquals(0, process.waitFor())
+            assertEquals(module.canonicalPath, app.resolve("djs").canonicalPath)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun bundledDjsInstallsWithoutNgMarkerEvenWhenAccIsPresent() {
         assertEquals(0 to "djs-2021.12.14", select("djs", mapOf(
             "djs-2021.12.14" to "id=djs\n", "acc-ng-v1" to "id=acc\nngApiVersion=1\n")))

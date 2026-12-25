@@ -144,7 +144,8 @@ case "$original_dir" in
       [ "$(sed -n 's/^id=//p' /data/adb/$domain/djs/module.prop 2>/dev/null)" != djs ] || compatible=true
     fi
     if [ "$compatible" = true ] && [ $bundled_ver -le $regular_ver ] && [ $regular_ver -ne 0 ]; then
-      ln -sfn $(readlink -f /data/adb/$domain/${1:-$id}) .
+      # The current directory is the extraction, which is deleted on exit.
+      ln -sfn "$(readlink -f /data/adb/$domain/${1:-$id})" "$original_dir/"
       exit 0
     fi 2>/dev/null || :
   ;;
