@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.withStarted
 import androidx.preference.PreferenceManager
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.WhichButton
@@ -28,12 +29,14 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mattecarra.accapp.utils.CommandTraceContext
 import mattecarra.accapp.Preferences
 import mattecarra.accapp.R
 import mattecarra.accapp.acc.Acc
+import mattecarra.accapp.acc.AccInstallation
 import mattecarra.accapp.acc.AccNg
 import mattecarra.accapp.databinding.ActivityMainBinding
 import mattecarra.accapp.dialogs.*
@@ -63,9 +66,13 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var _preferences: Preferences
-    private lateinit var _sharedViewModel: SharedViewModel
-    private lateinit var _schedulesViewModel: SchedulesViewModel
-    private lateinit var _profilesViewModel: ProfilesViewModel
+    // Created on first use: menus and activity results may arrive before initUi().
+    private val _sharedViewModel by lazy { ViewModelProvider(this).get(SharedViewModel::class.java) }
+    private val _schedulesViewModel by lazy { ViewModelProvider(this).get(SchedulesViewModel::class.java) }
+    private val _profilesViewModel by lazy { ViewModelProvider(this).get(ProfilesViewModel::class.java) }
+    private var uiReady = false
+    private var djsReady = false
+    private var installationDialog: MaterialDialog? = null
 
     val mainFragment = DashboardFragment.newInstance()
     val profilesFragment = ProfilesFragment.newInstance()
@@ -102,12 +109,11 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
         }
     }
 
+    /** Shows the app once ACC is ready. Observers and callbacks must be registered only once. */
     private fun initUi()
     {
-        // Assign ViewModel
-        _sharedViewModel = ViewModelProvider(this).get(SharedViewModel::class.java)
-        _profilesViewModel = ViewModelProvider(this).get(ProfilesViewModel::class.java)
-        _schedulesViewModel = ViewModelProvider(this).get(SchedulesViewModel::class.java)
+        if (uiReady) return
+        uiReady = true
 
         // Subscribe to viewmodel config and action if config is null
         _sharedViewModel.observeConfig(this, Observer { r ->
@@ -115,15 +121,15 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
                 MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.parse_failed_title)
                     .setMessage(getString(R.string.parse_failed_body, r.second))
-                    .setPositiveButton("Load Default") {dialog, _ ->
+                    .setPositiveButton(R.string.load_default_config) {dialog, _ ->
                         _sharedViewModel.loadDefaultConfig()
                         dialog.dismiss()
                     }
-                    .setNegativeButton("Exit") {dialog, _ ->
+                    .setNegativeButton(R.string.exit) {dialog, _ ->
                         dialog.dismiss()
                         finish()
                     }
-                    .setNeutralButton("Share") {dialog, _ ->
+                    .setNeutralButton(R.string.share) {dialog, _ ->
                         val sendIntent: Intent = Intent().apply {
                             action = Intent.ACTION_SEND
                             putExtra(Intent.EXTRA_TEXT, r.second)
@@ -161,6 +167,11 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
      * Function for handing navigation bar clicks
      */
     override fun onNavigationItemSelected(m: MenuItem): Boolean {
+        if (m.itemId == R.id.botNav_schedules && !djsReady) {
+            openSchedules()
+            return false
+        }
+
         // Record currently selected navigation item
         selectedNavBarItem = m.itemId
 
@@ -178,23 +189,36 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
                 return true
             }
             R.id.botNav_schedules -> {
-                return if (!Djs.isDjsInstalled(filesDir)) {
-                    djsInstallationDialog()
-                    false
-                } else {
-                    if (!Djs.initDjs(filesDir) || Djs.isInstalledDjsOutdated())
-                    {
-                        installDjs()
-                        false
-                    } else {
-                        loadFragment(schedulesFragment)
-                        true
-                    }
-                }
+                loadFragment(schedulesFragment)
+                return true
             }
         }
 
         return false
+    }
+
+    /** The scheduler checks need root, so the tab is selected when they finish. */
+    private fun openSchedules()
+    {
+        launch {
+            val (installed, usable) = withContext(Dispatchers.IO) {
+                val installed = Djs.isDjsInstalled(filesDir)
+                installed to (installed && Djs.initDjs(filesDir) && !Djs.isInstalledDjsOutdated())
+            }
+            lifecycle.withStarted {
+                when {
+                    !installed -> djsInstallationDialog()
+                    !usable -> installDjs()
+                    else -> showSchedules()
+                }
+            }
+        }
+    }
+
+    private fun showSchedules()
+    {
+        djsReady = true
+        binding.mainBottomNav.selectedItemId = R.id.botNav_schedules
     }
 
     fun djsInstallationDialog()
@@ -224,7 +248,7 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
                             title(R.string.djs_installation_failed_title)
                             message(R.string.djs_installation_failed)
                             positiveButton(R.string.retry) { installDjs() }
-                            negativeButton(android.R.string.cancel) { binding.mainBottomNav.selectedItemId = R.id.botNav_schedules }
+                            negativeButton(android.R.string.cancel)
                             if (result != null) shareLogsNeutralButton(File(filesDir, "logs/djs-install.log"), R.string.djs_installation_failed_log)
                         }
                 }
@@ -234,7 +258,7 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
                     MaterialDialog(this@MainActivity).show {
                             busyBoxError()
                             positiveButton(R.string.retry) { installDjs() }
-                            negativeButton(android.R.string.cancel) { binding.mainBottomNav.selectedItemId = R.id.botNav_schedules }
+                            negativeButton(android.R.string.cancel)
                             cancelOnTouchOutside(false)
                         }
                 }
@@ -242,7 +266,8 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
                 override fun onSuccess()
                 {
                     _preferences.djsEnabled = true
-                    initUi()
+                    _schedulesViewModel.refresh()
+                    launch { lifecycle.withStarted { showSchedules() } }
                 }
             })
         }
@@ -270,14 +295,9 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
         R.id.menu_appbar_export ->
         {
             // Generate list of ExportEntries TODO: maybe move this to the actual activity to make new ProfileEntries from AccaProfiles
-            var profileList: ArrayList<ProfileEntry> = ArrayList()
             launch {
-                for (profile: AccaProfile in _profilesViewModel.getProfiles()) {
-                    profileList.add(ProfileEntry(profile))
-                }
-            }.invokeOnCompletion {
-                var intent = Intent(this, ExportProfilesActivity::class.java).putExtra("list", profileList)
-                startActivity(intent)
+                val profileList = ArrayList(_profilesViewModel.getProfiles().map { ProfileEntry(it) })
+                startActivity(Intent(this@MainActivity, ExportProfilesActivity::class.java).putExtra("list", profileList))
             }
             true
         }
@@ -321,18 +341,55 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
         }
     }
 
-    private fun checkAccInstalled(installationAccepted: Boolean = false): Boolean {
-        val version = _preferences.accVersion
+    private class EngineState(val installed: Boolean, val isAccNg: Boolean, val outdated: Boolean)
+
+    private suspend fun readEngineState(): EngineState = withContext(Dispatchers.IO) {
         val installed = Acc.isAccInstalled(filesDir)
+        val isAccNg = AccNg.isInstalled()
+        // Also creates the ACC instance here, away from the main thread.
+        EngineState(installed, isAccNg, installed && isAccNg && Acc.isInstalledAccOutdated())
+    }
+
+    /** Checks root and ACC in the background, then opens the app or the setup it needs. */
+    private fun startEngine(installationAccepted: Boolean = false) {
+        launch {
+            if (!withContext(Dispatchers.IO) { Shell.rootAccess() }) {
+                showRootRequired()
+                return@launch
+            }
+            // An installation started before the screen was rotated.
+            if (AccInstallation.current != null) {
+                installEngine(_preferences.accVersion)
+                return@launch
+            }
+            val ready = try {
+                checkAccInstalled(readEngineState(), installationAccepted)
+            } catch (ex: java.io.IOException) {
+                // E.g. an engine newer than this app supports: offer the bundled one.
+                Log.e(LOG_TAG, "Unable to use the installed ACC", ex)
+                showInstallationFailed(null)
+                false
+            }
+            // Fragments cannot be shown while the root prompt covers the app.
+            if (ready) lifecycle.withStarted {
+                checkWritePermission(this@MainActivity)
+                initUi()
+            }
+        }
+    }
+
+    private fun checkAccInstalled(engine: EngineState, installationAccepted: Boolean): Boolean {
+        val version = _preferences.accVersion
+        val installed = engine.installed
 
         // Explain the root module before first setup or migration from another ACC.
         // Updating an existing ACC-NG keeps using the normal update flow.
-        if ((!installed || !AccNg.isInstalled()) && !installationAccepted) {
+        if ((!installed || !engine.isAccNg) && !installationAccepted) {
             MaterialDialog(this).show {
                 title(R.string.ng_setup_title)
                 message(R.string.ng_setup_message)
                 positiveButton(R.string.ng_setup_install) {
-                    if (checkAccInstalled(installationAccepted = true)) initUi()
+                    startEngine(installationAccepted = true)
                 }
                 negativeButton(android.R.string.cancel) { finish() }
                 cancelOnTouchOutside(false)
@@ -345,121 +402,9 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
             return false
         }
 
-        if (!installed || !AccNg.isInstalled() || (version == "bundled" && Acc.isInstalledAccOutdated()))
+        if (!installed || !engine.isAccNg || (version == "bundled" && engine.outdated))
         {
-            val dialog = MaterialDialog(this).show {
-                title(R.string.ng_setup_installing)
-                progress(R.string.wait)
-                cancelOnTouchOutside(false)
-                onKeyCodeBackPressed { false }
-            }
-
-            launch {
-                val res = when (version)
-                {
-                    "bundled" -> Acc.installBundledAccModule(this@MainActivity)
-                    else -> Acc.installAccModuleVersion(this@MainActivity, version)
-                }
-
-                dialog.cancel()
-
-                if (res?.isSuccess != true)
-                {
-                    when {
-                        version != "bundled" -> //custom version installation had an error -> ask the user to select a different version
-                            MaterialDialog(this@MainActivity) //Dialog to tell the user that installation failed
-                                .show {
-                                    title(R.string.acc_installation_failed_title)
-                                    message(R.string.installation_failed_non_bundled)
-                                    positiveButton(R.string.install_bundled_version) {
-                                        _preferences.accVersion = "bundled"
-                                        if (checkAccInstalled(installationAccepted = true)) {
-                                            initUi()
-                                        }
-                                    }
-                                    negativeButton(R.string.select_different_version) {
-                                        MaterialDialog(this@MainActivity) //select a different acc version dailog
-                                            .show {
-                                                title(R.string.ng_engine_title)
-                                                message(R.string.ng_engine_picker_message)
-                                                cancelOnTouchOutside(false)
-                                                this@MainActivity.launch {
-                                                    accVersionSingleChoice(_preferences.accVersion) { version ->
-                                                        _preferences.accVersion = version
-
-                                                        if (checkAccInstalled(installationAccepted = true)) {
-                                                            initUi()
-                                                        }
-                                                    }
-                                                }
-                                                onKeyCodeBackPressed {
-                                                    dismiss()
-                                                    finish()
-                                                    false
-                                                }
-                                            }
-                                    }
-                                    if (res != null)
-                                        shareLogsNeutralButton(
-                                            File(
-                                                filesDir,
-                                                "logs/acc-install.log"
-                                            ), R.string.acc_installation_failed_log
-                                        )
-                                    cancelOnTouchOutside(false)
-                                }
-
-                        res?.code == 3 -> //Buysbox is not installed
-                            MaterialDialog(this@MainActivity)
-                                .show {
-                                    title(R.string.installation_failed_busybox_title)
-                                    message(R.string.installation_failed_busybox)
-                                    positiveButton(R.string.retry) {
-                                        if (checkAccInstalled(installationAccepted = true)) {
-                                            initUi()
-                                        }
-                                    }
-                                    negativeButton {
-                                        finish()
-                                    }
-                                    cancelOnTouchOutside(false)
-                                }
-
-                        else -> //Other installation errors can not be handled automatically -> show a dialog with the logs
-                            MaterialDialog(this@MainActivity)
-                                .show {
-                                    title(R.string.acc_installation_failed_title)
-                                    message(R.string.acc_installation_failed)
-                                    positiveButton(R.string.retry) {
-                                        if (checkAccInstalled(installationAccepted = true))
-                                            initUi()
-                                    }
-                                    negativeButton {
-                                        finish()
-                                    }
-                                    if (res != null)
-                                        shareLogsNeutralButton(
-                                            File(
-                                                filesDir,
-                                                "logs/acc-install.log"
-                                            ), R.string.acc_installation_failed_log
-                                        )
-                                    cancelOnTouchOutside(false)
-                                }
-                    }.onKeyCodeBackPressed {
-                        dialog.dismiss()
-                        finish()
-                        false
-                    }
-                } else {
-                    initUi()
-                }
-
-                res?.let {
-                    Log.d(LOG_TAG, it.out.joinToString("\n"))
-                }
-            }
-
+            installEngine(version)
             return false
         }
 
@@ -470,6 +415,95 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
         }
 
         return true
+    }
+
+    private fun installEngine(version: String) {
+        val dialog = MaterialDialog(this).show {
+            title(R.string.ng_setup_installing)
+            progress(R.string.wait)
+            cancelOnTouchOutside(false)
+            onKeyCodeBackPressed { false }
+        }
+        installationDialog = dialog
+        launch {
+            val result = AccInstallation.start(this@MainActivity, version).await()
+            AccInstallation.resultShown()
+            dialog.dismiss()
+            installationDialog = null
+            result?.let { Log.d(LOG_TAG, it.out.joinToString("\n")) }
+
+            when {
+                result?.isSuccess == true -> lifecycle.withStarted {
+                    checkWritePermission(this@MainActivity)
+                    initUi()
+                }
+                version != "bundled" -> showVersionInstallationFailed(result)
+                result?.code == 3 -> showBusyboxMissing()
+                else -> showInstallationFailed(result)
+            }
+        }
+    }
+
+    private fun showSetupDialog(build: MaterialDialog.() -> Unit) {
+        MaterialDialog(this).show {
+            build()
+            cancelOnTouchOutside(false)
+            onKeyCodeBackPressed {
+                dismiss()
+                finish()
+                false
+            }
+        }
+    }
+
+    private fun showRootRequired() = showSetupDialog {
+        title(R.string.tile_acc_no_root)
+        message(R.string.ng_setup_root_required)
+        positiveButton(android.R.string.ok) { finish() }
+    }
+
+    private fun MaterialDialog.shareInstallationLog(result: Shell.Result?) {
+        if (result != null)
+            shareLogsNeutralButton(File(filesDir, "logs/acc-install.log"), R.string.acc_installation_failed_log)
+    }
+
+    /** A selected engine version could not be installed: offer another one. */
+    private fun showVersionInstallationFailed(result: Shell.Result?) = showSetupDialog {
+        title(R.string.acc_installation_failed_title)
+        message(R.string.installation_failed_non_bundled)
+        positiveButton(R.string.install_bundled_version) {
+            _preferences.accVersion = "bundled"
+            startEngine(installationAccepted = true)
+        }
+        negativeButton(R.string.select_different_version) { selectEngineVersion() }
+        shareInstallationLog(result)
+    }
+
+    private fun selectEngineVersion() = showSetupDialog {
+        title(R.string.ng_engine_title)
+        message(R.string.ng_engine_picker_message)
+        this@MainActivity.launch {
+            accVersionSingleChoice(_preferences.accVersion) { version ->
+                _preferences.accVersion = version
+                startEngine(installationAccepted = true)
+            }
+        }
+    }
+
+    private fun showBusyboxMissing() = showSetupDialog {
+        title(R.string.installation_failed_busybox_title)
+        message(R.string.installation_failed_busybox)
+        positiveButton(R.string.retry) { startEngine(installationAccepted = true) }
+        negativeButton { finish() }
+    }
+
+    /** Other errors cannot be handled automatically: show a dialog with the logs. */
+    private fun showInstallationFailed(result: Shell.Result?) = showSetupDialog {
+        title(R.string.acc_installation_failed_title)
+        message(R.string.acc_installation_failed)
+        positiveButton(R.string.retry) { installEngine(_preferences.accVersion) }
+        negativeButton { finish() }
+        shareInstallationLog(result)
     }
 
     /*
@@ -562,29 +596,16 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
         // Set theme
         setTheme()
 
-        if (!Shell.rootAccess())
-        {
-            MaterialDialog(this).show {
-                title(R.string.tile_acc_no_root)
-                message(R.string.ng_setup_root_required)
-                positiveButton(android.R.string.ok) { finish() }
-                cancelOnTouchOutside(false)
-                onKeyCodeBackPressed {
-                    dismiss()
-                    finish()
-                    false
-                }
-            }
-        }
-        else if (checkAccInstalled())
-        {
-            checkWritePermission(this)
-            initUi()
-        }
+        startEngine()
+    }
+
+    override fun onDestroy() {
+        installationDialog?.dismiss()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putInt("selected_navigation_item", binding.mainBottomNav.selectedItemId)
+        outState.putInt("selected_navigation_item", selectedNavBarItem)
         super.onSaveInstanceState(outState)
     }
 
@@ -746,8 +767,9 @@ class MainActivity : ScopedAppActivity(), NavigationBarView.OnItemSelectedListen
                 if (resultCode == Activity.RESULT_OK) {
                     // todo: read seralized profiles here to import via ViewModel
                     val imports =
-                        data?.getSerializableExtra(Constants.DATA_KEY) as List<ProfileEntry>
-                    if (!imports.isNullOrEmpty()) {
+                        (data?.getSerializableExtra(Constants.DATA_KEY) as? List<*>)
+                            .orEmpty().filterIsInstance<ProfileEntry>()
+                    if (imports.isNotEmpty()) {
                         for (entry: ProfileEntry in imports) {
                             _profilesViewModel.insertProfile(
                                 AccaProfile(

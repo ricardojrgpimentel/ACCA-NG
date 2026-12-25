@@ -23,7 +23,7 @@ object AccNg {
         return if (result.isSuccess) NgEngineContract.parse(result.out.joinToString("\n")) else null
     }
 
-    fun isInstalled(): Boolean = RootShell.exec(
+    fun isInstalled(): Boolean = RootShell.execScript(
         "test \"$(sed -n 's/^ngApiVersion=//p' $module 2>/dev/null)\" = 1", 5).isSuccess
 
     suspend fun notificationsEnabled(): Boolean? = withContext(Dispatchers.IO) {

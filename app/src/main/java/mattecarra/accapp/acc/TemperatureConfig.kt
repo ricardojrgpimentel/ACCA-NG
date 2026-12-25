@@ -13,14 +13,13 @@ object TemperatureConfig {
         resumeTemperature = value.resumeTemperature ?: (value.maxTemperature - 5).coerceAtLeast(0)
     )
 
-    fun command(value: AccConfig.ConfigTemperature): String {
+    fun arguments(value: AccConfig.ConfigTemperature): List<String> {
         val modern = modern(value)
         val resume = requireNotNull(modern.resumeTemperature)
         require(resume >= 0 && resume < modern.maxTemperature) {
             "Resume temperature must be below the maximum temperature"
         }
-        return "env async=true /dev/.vr25/acc/acca -s cooldown_temp=${modern.coolDownTemperature} " +
-            "max_temp=${modern.maxTemperature} resume_temp=$resume" +
-            if (modern.resumeTemperatureOverridesCapacity) "r" else ""
+        return listOf("cooldown_temp=${modern.coolDownTemperature}", "max_temp=${modern.maxTemperature}",
+            "resume_temp=$resume" + if (modern.resumeTemperatureOverridesCapacity) "r" else "")
     }
 }

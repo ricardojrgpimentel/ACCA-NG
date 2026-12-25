@@ -7,46 +7,62 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import mattecarra.accapp.R
-import java.util.*
-import kotlin.reflect.jvm.internal.impl.load.java.lazy.descriptors.DeclaredMemberIndex
 
-class LogRecyclerViewAdapter(val lines: ArrayList<String>, private val listener: (String) -> Unit) : RecyclerView.Adapter<LogRecyclerViewAdapter.LogViewHolder>()
+class LogRecyclerViewAdapter(private val listener: (String) -> Unit) : RecyclerView.Adapter<LogRecyclerViewAdapter.LogViewHolder>()
 {
+    private val lines = ArrayList<String>()
+    // Lines received while paused. RecyclerView must be told about every change
+    // to the list it shows, so they stay out of it until the user resumes.
+    private val pending = ArrayDeque<String>()
 
+    /** Only the end of the log: a saved state above 1 MB crashes the app. */
     fun saveState(bundle: Bundle)
     {
-        bundle.putStringArrayList("profiles", lines)
+        bundle.putStringArrayList("lines", ArrayList((lines + pending).takeLast(SAVED_LINES)))
     }
 
     fun restoreState(bundle: Bundle)
     {
-        bundle.getStringArrayList("profiles")?.let { lines.addAll(it) }
+        bundle.getStringArrayList("lines")?.let { lines.addAll(it) }
     }
 
-    fun add(line: String, notify: Boolean = true)
+    fun add(line: String, show: Boolean = true)
     {
+        if (!show) {
+            pending.addLast(line)
+            if (pending.size > MAX_LINES) pending.removeFirst()
+            return
+        }
         lines.add(line)
-        if (notify) notifyItemInserted(lines.size - 1)
+        notifyItemInserted(lines.size - 1)
+        trim()
     }
 
-    fun setList(logs: List<String>)
+    fun showPending()
     {
-        this.lines.clear()
-        this.lines.addAll(logs)
-        notifyDataSetChanged()
+        if (pending.isEmpty()) return
+        val start = lines.size
+        lines.addAll(pending)
+        notifyItemRangeInserted(start, pending.size)
+        pending.clear()
+        trim()
     }
 
-    fun getItem(index: Int): String
+    private fun trim()
     {
-        return lines[index]
+        val excess = lines.size - MAX_LINES
+        if (excess <= 0) return
+        lines.subList(0, excess).clear()
+        notifyItemRangeRemoved(0, excess)
     }
 
-    fun size(): Int
+    fun clearAll()
     {
-        return lines.size
+        val count = lines.size
+        lines.clear()
+        pending.clear()
+        notifyItemRangeRemoved(0, count)
     }
-
-    fun clearAll() = setList(emptyList())
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LogRecyclerViewAdapter.LogViewHolder
     {
@@ -56,7 +72,7 @@ class LogRecyclerViewAdapter(val lines: ArrayList<String>, private val listener:
 
     override fun onBindViewHolder(holder: LogRecyclerViewAdapter.LogViewHolder, position: Int)
     {
-        holder.bind(getItem(position), listener)
+        holder.bind(lines[position], listener)
     }
 
     override fun getItemCount(): Int
@@ -70,5 +86,11 @@ class LogRecyclerViewAdapter(val lines: ArrayList<String>, private val listener:
             view.findViewById<TextView>(R.id.line_text_view).text = line
             setOnClickListener { listener(line) }
         }
+    }
+
+    private companion object
+    {
+        const val MAX_LINES = 2000
+        const val SAVED_LINES = 200
     }
 }

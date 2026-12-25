@@ -3,7 +3,11 @@ package mattecarra.accapp.acc.v202107280
 import androidx.annotation.WorkerThread
 import mattecarra.accapp.utils.RootShell
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.topjohnwu.superuser.Shell
+import mattecarra.accapp.acc.Acc
 import mattecarra.accapp.acc.TemperatureConfig
 import mattecarra.accapp.acc.ConfigUpdateResult
 import mattecarra.accapp.acc.ConfigUpdater
@@ -296,8 +300,6 @@ open class AccHandler(override val version: Int, private val contract: NgEngineC
         mattecarra.accapp.acc.ModernAccDaemon.start()
     }
 
-    override fun getAccRestartDaemon(): String =  "/dev/.vr25/acc/acca -D restart"
-
     override suspend fun accRestartDaemon(): Boolean = mattecarra.accapp.acc.ModernAccDaemon.restart()
 
     override suspend fun abcStopDaemon(): Boolean = withContext(Dispatchers.IO) {
@@ -349,49 +351,66 @@ open class AccHandler(override val version: Int, private val contract: NgEngineC
      * @param accConfig Configuration file to apply.
      * @return ConfigUpdateResult data class.
      */
-    override suspend fun updateAccConfig(accConfig: AccConfig, cue: ConfigUpdaterEnable): ConfigUpdateResult {
-        // ACC discovers current-control files before processing a reset; it
-        // can wait for charging even when both current limits are already off.
-        return ConfigUpdater(accConfig, cue.skipUnchangedPowerLimits(readConfig(), accConfig))
-            .execute(this)
+    override suspend fun updateAccConfig(accConfig: AccConfig, cue: ConfigUpdaterEnable): ConfigUpdateResult =
+        // The app, tiles and widget dialog may apply profiles at the same time.
+        writeMutex.withLock {
+            // ACC discovers current-control files before processing a reset; it
+            // can wait for charging even when both current limits are already off.
+            ConfigUpdater(accConfig, cue.skipUnchangedPowerLimits(readConfig(), accConfig)).execute(this)
+        }
+
+    override fun configArguments(accConfig: AccConfig, cue: ConfigUpdaterEnable): List<String> = buildList {
+        if (cue.sendCapacity) with(accConfig.configCapacity) {
+            add("shutdown_capacity=$shutdown")
+            add("cooldown_capacity=${accConfig.configCoolDown?.atPercent ?: 101}")
+            add("resume_capacity=$resume")
+            add("pause_capacity=$pause")
+        }
+        if (cue.sendTemperature) with(accConfig.configTemperature) {
+            if (usesResumeTemperature) addAll(TemperatureConfig.arguments(this))
+            else {
+                add("cooldown_temp=$coolDownTemperature")
+                add("max_temp=$maxTemperature")
+                add("max_temp_pause=$pause")
+            }
+        }
+        if (cue.sendCoolDown) {
+            add("cooldown_charge=${accConfig.configCoolDown?.charge ?: ""}")
+            add("cooldown_pause=${accConfig.configCoolDown?.pause ?: ""}")
+        }
+        if (cue.sendResetUnplugged) add("reset_batt_stats_on_unplug=${accConfig.configResetUnplugged}")
+        if (cue.sendResetBsOnPause) add("reset_batt_stats_on_pause=${accConfig.configResetBsOnPause}")
+        if (cue.sendOnBoot) add("apply_on_boot=${accConfig.configOnBoot.orEmpty()}")
+        if (cue.sendOnPlug) add("apply_on_plug=${accConfig.configOnPlug.orEmpty()}")
+        if (cue.sendChargeSwitch) add(chargingSwitchArgument(accConfig.configChargeSwitch, accConfig.configIsAutomaticSwitchingEnabled))
+        if (cue.sendBatteryIdleMode) add("prioritize_batt_idle_mode=${accConfig.prioritizeBatteryIdleMode}")
     }
 
-    override fun getUpdateResetUnpluggedCommand(resetUnplugged: Boolean) = "env async=true /dev/.vr25/acc/acca -s reset_batt_stats_on_unplug=$resetUnplugged"
+    private fun chargingSwitchArgument(switch: String?, automatic: Boolean) =
+        "charging_switch=" + if (switch == null) "" else switch + if (automatic) "" else " --"
 
-    override fun getUpdateResetOnPauseCommand(resetOnPause: Boolean) = "env async=true /dev/.vr25/acc/acca -s reset_batt_stats_on_pause=$resetOnPause"
+    private fun setCommand(arguments: List<String>) = "env async=true /dev/.vr25/acc/acca -s " +
+        arguments.joinToString(" ") { if (PLAIN_ARGUMENT.matches(it)) it else RootShell.quote(it) }
 
-    override fun getUpdateAccCoolDownCommand(charge: Int?, pause: Int?): String = "env async=true /dev/.vr25/acc/acca -s cooldown_charge=${charge?.toString().orEmpty()} cooldown_pause=${pause?.toString().orEmpty()}"
+    override fun getUpdateConfigCommand(accConfig: AccConfig, cue: ConfigUpdaterEnable): String? =
+        configArguments(accConfig, cue).takeIf { it.isNotEmpty() }?.let(::setCommand)
 
-    override fun getUpdateAccCapacityCommand(shutdown: Int, coolDown: Int, resume: Int, pause: Int): String = "env async=true /dev/.vr25/acc/acca -s shutdown_capacity=$shutdown cooldown_capacity=$coolDown resume_capacity=$resume pause_capacity=$pause"
-
-    override fun getUpdateAccTemperatureCommand(temperature: AccConfig.ConfigTemperature): String =
-        if (usesResumeTemperature) TemperatureConfig.command(temperature)
-        else getUpdateAccTemperatureCommand(temperature.coolDownTemperature, temperature.maxTemperature, temperature.pause)
-
-    override fun getUpdateAccTemperatureCommand(coolDownTemperature: Int, temperatureMax: Int, wait: Int): String = "env async=true /dev/.vr25/acc/acca -s cooldown_temp=${coolDownTemperature} max_temp=${temperatureMax} max_temp_pause=$wait"
-
-    override fun getUpdateAccVoltControlCommand(voltFile: String?, voltMax: Int?): String = "env async=true /dev/.vr25/acc/acca --set --voltage ${voltMax?.toString() ?: "-"}"
+    override fun getUpdateAccVoltControlCommand(voltMax: Int?): String = "env async=true /dev/.vr25/acc/acca --set --voltage ${voltMax?.toString() ?: "-"}"
 
     override fun getUpdateAccCurrentMaxCommand(currMax: Int?): String = "env async=true /dev/.vr25/acc/acca --set --current ${currMax?.toString() ?: "-"}"
 
-    override fun getUpdateAccOnBootExitCommand(enabled: Boolean): String = "" //Not supported
-
-    override fun getUpdateAccOnBootCommand(command: String?): String = "env async=true /dev/.vr25/acc/acca -s ${RootShell.quote("apply_on_boot=${command.orEmpty()}")}"
-
-
-    override fun getUpdateAccOnPluggedCommand(command: String?) : String = "env async=true /dev/.vr25/acc/acca -s ${RootShell.quote("apply_on_plug=${command.orEmpty()}")}"
-
-    override fun getUpdateAccChargingSwitchCommand(switch: String?, automaticSwitchingEnabled: Boolean) : String {
-        return if(switch != null) {
-            "env async=true /dev/.vr25/acc/acca -s \"charging_switch=${switch}${if (automaticSwitchingEnabled) "" else " --"}\""
-        } else {
-            "env async=true /dev/.vr25/acc/acca -s \"charging_switch=\""
-        }
+    // Downloads and installs a release: the default command limit is too short.
+    override suspend fun upgrade(version: String): Shell.Result? = withContext(Dispatchers.IO) {
+        RootShell.exec("/dev/.vr25/acc/acca --upgrade $version", RootShell.LONG_TIMEOUT_SECS)
+            .also { Acc.createAccInstance() }
     }
 
-    override fun getUpgradeCommand(version: String) = "/dev/.vr25/acc/acca --upgrade $version"
+    override suspend fun addChargingSwitch(switch: String): Boolean = withContext(Dispatchers.IO) {
+        writeMutex.withLock { RootShell.exec(setCommand(listOf(chargingSwitchArgument(switch, false)))).isSuccess }
+    }
 
-    override fun getUpdatePrioritizeBatteryIdleModeCommand(enabled: Boolean): String = "env async=true /dev/.vr25/acc/acca --set prioritize_batt_idle_mode=$enabled"
-
-    override fun getAddChargingSwitchCommand(switch: String): String = getUpdateAccChargingSwitchCommand(switch, false)
+    private companion object {
+        val writeMutex = Mutex()
+        val PLAIN_ARGUMENT = Regex("[A-Za-z0-9_=./:+-]+")
+    }
 }

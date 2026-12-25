@@ -40,7 +40,7 @@ class FrontendContractTest {
         assertEquals("battery/charging_enabled 1 0", config.configChargeSwitch)
         assertFalse(config.configIsAutomaticSwitchingEnabled)
         assertTrue(config.configTemperature.resumeTemperatureOverridesCapacity)
-        assertTrue(handler.getUpdateAccTemperatureCommand(config.configTemperature).endsWith("resume_temp=40r"))
+        assertTrue(temperatureCommand(handler, config.configTemperature).endsWith("resume_temp=40r"))
         assertTrue(ProfileActivation.matches(config, Gson().fromJson(Gson().toJson(config), AccConfig::class.java)))
     }
 
@@ -56,7 +56,7 @@ class FrontendContractTest {
         val readback = handler.parseConfig(output("config", "profile").replace("resume_temp=40r", "resume_temp=45"))
         assertTrue(ProfileActivation.matches(readback, saved))
         assertFalse(ProfileActivation.matches(readback.copy(configCapacity = readback.configCapacity.copy(pause = 61)), saved))
-        assertTrue(handler.getUpdateAccTemperatureCommand(saved.configTemperature).endsWith("resume_temp=45"))
+        assertTrue(temperatureCommand(handler, saved.configTemperature).endsWith("resume_temp=45"))
     }
 
     @Test fun milliAndMicroSensorsProduceIdenticalAppMeasurements() {

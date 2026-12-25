@@ -1,6 +1,5 @@
 package mattecarra.accapp.dialogs
 
-import android.os.Build
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,60 +12,60 @@ import androidx.lifecycle.Observer
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.callbacks.onDismiss
 import com.afollestad.materialdialogs.customview.customView
-import kotlinx.coroutines.runBlocking
 import mattecarra.accapp.R
-import mattecarra.accapp.acc.Acc
 import mattecarra.accapp.databinding.ScheduleDialogBinding
 import mattecarra.accapp.models.AccaProfile
-import mattecarra.accapp.models.ProfileEnables
 import mattecarra.accapp.models.Schedule
+import java.util.Locale
 
-class ProfileSpinnerAdapter : BaseAdapter(), SpinnerAdapter
+/** Entry of the profile picker; negative ids are actions rather than stored profiles. */
+private class ProfileChoice(val id: Long, val name: String)
+
+private class ProfileSpinnerAdapter : BaseAdapter(), SpinnerAdapter
 {
-    private var mList = emptyList<AccaProfile>()
+    private var mList = emptyList<ProfileChoice>()
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View
     {
         val view =  convertView ?: LayoutInflater.from(parent.context).inflate(android.R.layout.simple_spinner_dropdown_item, parent, false)
-        val textView = view.findViewById(android.R.id.text1) as TextView
-        textView.text = getItem(position).profileName
-        return view;
+        view.findViewById<TextView>(android.R.id.text1).text = getItem(position).name
+        return view
     }
 
-    fun setItems(list: List<AccaProfile>) {
-        if(mList != list) mList = list
+    fun setItems(list: List<ProfileChoice>) {
+        mList = list
         notifyDataSetChanged()
     }
 
-    override fun getItem(position: Int): AccaProfile = mList[position]
+    override fun getItem(position: Int): ProfileChoice = mList[position]
 
-    override fun getItemId(position: Int): Long = mList[position].uid.toLong()
+    override fun getItemId(position: Int): Long = mList[position].id
 
     override fun getCount(): Int = mList.size
-
 }
+
+private const val TYPE_ONCE = 1
+private const val TYPE_BOOT = 2
 
 typealias AddScheduleListener = ((profileId: Long, scheduleName: String, time: String,
                                   executeOnce: Boolean, executeOnBoot: Boolean) -> Unit)
 
 fun MaterialDialog.addScheduleDialog(
     profilesLiveData: LiveData<List<AccaProfile>>,
-    profiles: MutableList<AccaProfile> = mutableListOf(
-        AccaProfile(
-            -1,
-            context.getString(R.string.new_config),
-            runBlocking { Acc.instance.readDefaultConfig() },
-            ProfileEnables()
-        )
-    ),
-    schedule: Schedule? = null,
+    listener: AddScheduleListener
+): MaterialDialog = scheduleDialog(profilesLiveData,
+    listOf(ProfileChoice(-1, context.getString(R.string.new_config))), null, listener)
+
+private fun MaterialDialog.scheduleDialog(
+    profilesLiveData: LiveData<List<AccaProfile>>,
+    actions: List<ProfileChoice>,
+    schedule: Schedule?,
     listener: AddScheduleListener
 ): MaterialDialog
 {
     val adapter = ProfileSpinnerAdapter()
-    val observer = Observer<List<AccaProfile>> {
-        profiles.addAll(it)
-        adapter.setItems(profiles)
+    val observer = Observer<List<AccaProfile>> { profiles ->
+        adapter.setItems(actions + profiles.map { ProfileChoice(it.uid.toLong(), it.profileName) })
     }
 
     val binding = ScheduleDialogBinding.inflate(layoutInflater)
@@ -76,20 +75,17 @@ fun MaterialDialog.addScheduleDialog(
     val timePicker = binding.timePicker
     val timePickerContainer = binding.timePickerContainer
     val scheduleTypeSpinner = binding.scheduleTypeSelector
-    val scheduleType = binding.scheduleTypeSelector.selectedItemId
     val scheduleName = binding.scheduleNameEditText
     val executeOnBootCheckBox = binding.executeOnBootCheckbox
 
     positiveButton(R.string.save) { dialog ->
 
-            val time = if(scheduleType == 2L) "boot" else
-            {
-                val hour = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) timePicker.hour else timePicker.currentHour
-                val minute = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) timePicker.minute else timePicker.currentMinute
-                "${String.format("%02d", hour)}${String.format("%02d", minute)}"
-            }
+            val scheduleType = scheduleTypeSpinner.selectedItemPosition
+            val time = if (scheduleType == TYPE_BOOT) "boot" else
+                String.format(Locale.ROOT, "%02d%02d", timePicker.hour, timePicker.minute)
 
-            listener(spinner.selectedItemId, scheduleName.text.toString(), time, scheduleType == 1L, executeOnBootCheckBox.isChecked && scheduleType != 2L)
+            listener(spinner.selectedItemId, scheduleName.text.toString(), time, scheduleType == TYPE_ONCE,
+                executeOnBootCheckBox.isChecked && scheduleType != TYPE_BOOT)
         }
         .onDismiss { profilesLiveData.removeObserver(observer) }
 
@@ -101,10 +97,7 @@ fun MaterialDialog.addScheduleDialog(
         override fun onNothingSelected(parent: AdapterView<*>?) {}
         override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long)
         {
-            when(id) {
-                 2L -> timePickerContainer.visibility = View.GONE
-                else -> timePickerContainer.visibility = View.VISIBLE
-            }
+            timePickerContainer.visibility = if (position == TYPE_BOOT) View.GONE else View.VISIBLE
         }
     }
 
@@ -113,13 +106,13 @@ fun MaterialDialog.addScheduleDialog(
     schedule?.let { schedule ->
         scheduleTypeSpinner.setSelection(
             when {
-                schedule.isBootSchedule() -> 2
-                schedule.executeOnce -> 1
+                schedule.isBootSchedule() -> TYPE_BOOT
+                schedule.executeOnce -> TYPE_ONCE
                 else -> 0
             }
         )
 
-        schedule.getTime()?.let { (hour, minute) -> timePicker.currentHour = hour ; timePicker.currentMinute = minute }
+        schedule.getTime()?.let { (hour, minute) -> timePicker.hour = hour ; timePicker.minute = minute }
         scheduleName.setText(schedule.profile.scheduleName)
         executeOnBootCheckBox.isChecked = schedule.executeOnBoot
     }
@@ -135,16 +128,8 @@ fun MaterialDialog.editScheduleDialog(
     schedule: Schedule,
     profilesLiveData: LiveData<List<AccaProfile>>,
     listener: EditScheduleListener
-): MaterialDialog {
-    return addScheduleDialog(
-        profilesLiveData,
-        runBlocking { Acc.instance.readDefaultConfig() }.let { defaultConfig ->
-            mutableListOf(
-                AccaProfile(-1, context.getString(R.string.schedule_profile_keep_current), defaultConfig, ProfileEnables()),
-                AccaProfile(-2, context.getString(R.string.schedule_profile_edit_current), defaultConfig, ProfileEnables()),
-                AccaProfile(-3, context.getString(R.string.new_config), defaultConfig, ProfileEnables()))
-        },
-        schedule,
-        listener
-    )
-}
+): MaterialDialog = scheduleDialog(profilesLiveData, listOf(
+    ProfileChoice(-1, context.getString(R.string.schedule_profile_keep_current)),
+    ProfileChoice(-2, context.getString(R.string.schedule_profile_edit_current)),
+    ProfileChoice(-3, context.getString(R.string.new_config))
+), schedule, listener)

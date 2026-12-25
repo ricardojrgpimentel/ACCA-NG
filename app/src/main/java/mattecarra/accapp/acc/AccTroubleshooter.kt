@@ -18,15 +18,19 @@ object AccTroubleshooter {
     private const val CONFIG = "/data/adb/vr25/acc-data/config.txt"
     private const val MANAGER = "/dev/.vr25/acc/acca"
 
+    // The daemon source is only needed once per version: (hash, fixedLimits).
+    @Volatile private var inspectedDaemon: Pair<String, Boolean>? = null
+
     suspend fun read(): AccHealthSnapshot = withContext(Dispatchers.IO) {
+        val inspected = inspectedDaemon
         val result = RootShell.execScript("""
             printf '__CONFIG__\n'
             cat $CONFIG || exit 1
             printf '\n__MODULE__\n'
             sed -n 's/^versionCode=/version=/p' $MODULE/module.prop 2>/dev/null
-            sha256sum $MODULE/accd.sh 2>/dev/null | sed 's/ .*//; s/^/hash=/'
-            printf '__SOURCE__\n'
-            cat $MODULE/accd.sh 2>/dev/null
+            hash=${'$'}(sha256sum $MODULE/accd.sh 2>/dev/null | cut -d ' ' -f 1)
+            printf 'hash=%s\n__SOURCE__\n' "${'$'}hash"
+            [ "${'$'}hash" = ${RootShell.quote(inspected?.first ?: "unknown")} ] || cat $MODULE/accd.sh 2>/dev/null
             printf '\n__POWER__\n'
             if grep -Eq '^ngCapabilities=(.*,)?sensor-status(,|${'$'})' $MODULE/module.prop 2>/dev/null; then
                 $MANAGER --sensor-status || :
@@ -56,7 +60,13 @@ object AccTroubleshooter {
             fi
         """.trimIndent(), 8)
         if (!result.isSuccess) return@withContext AccHealthSnapshot()
-        parse(result.out.joinToString("\n"))
+        val snapshot = parse(result.out.joinToString("\n"))
+        val hash = snapshot.moduleHash?.ifEmpty { null }
+        when {
+            hash == null -> snapshot.copy(moduleHash = null)
+            hash == inspected?.first -> snapshot.copy(fixedLimits = inspected.second)
+            else -> snapshot.also { inspectedDaemon = hash to it.fixedLimits }
+        }
     }
 
     internal fun parse(output: String): AccHealthSnapshot {

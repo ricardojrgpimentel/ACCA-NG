@@ -17,7 +17,8 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.core.content.ContextCompat.startActivity
 import androidx.core.graphics.drawable.toBitmap
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mattecarra.accapp.Preferences
 import mattecarra.accapp.R
@@ -94,7 +95,7 @@ class BatteryInfoWidget : AppWidgetProvider()
             WIDGET_ALL_UPDATE,
             ACTION_APPWIDGET_UPDATE ->
             {
-                updateAllWidget(context, getAppWidgetIds(context))
+                updateWidgets(context, getAppWidgetIds(context))
             }
 
             WIDGET_ONE_UPDATE,
@@ -102,7 +103,7 @@ class BatteryInfoWidget : AppWidgetProvider()
             {
                 var widgetId = intent.getIntExtra(EXTRA_APPWIDGET_ID, -1)
                 if (widgetId == -1) widgetId = intent.getIntExtra(WIDGET_ID_NAME, -1)
-                if (widgetId > -1) updateOneWidget(context, widgetId)
+                if (widgetId > -1) updateWidgets(context, intArrayOf(widgetId))
             }
 
             WIDGET_ACTION_REVERSE ->
@@ -110,9 +111,9 @@ class BatteryInfoWidget : AppWidgetProvider()
                 // Use Reverse manualStop
                 val SP = context.getSharedPreferences(WIDGET_PREF_NAME, MODE_PRIVATE)
                 val manualStop = SP.getBoolean(WIDGET_ALL_STOP, false).not()
-                Toast.makeText(context, "${ if(manualStop) "Sleeping" else "Fast"} mode", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppLanguages.localizedContext(context).getString(if (manualStop) R.string.widget_paused else R.string.widget_resumed), Toast.LENGTH_SHORT).show()
                 SP.edit().putBoolean(WIDGET_ALL_STOP, manualStop).apply()
-                updateAllWidget(context, getAppWidgetIds(context))
+                updateWidgets(context, getAppWidgetIds(context))
             }
 
             WIDGET_ACTION_CLICK ->
@@ -133,16 +134,36 @@ class BatteryInfoWidget : AppWidgetProvider()
 
     //------------------------------------------------------------------
 
-    fun updateAllWidget(context: Context, widgetIds: IntArray?)
+    private fun updateWidgets(context: Context, widgetIds: IntArray)
     {
-        if (widgetIds != null) for (one in widgetIds) updateOneWidget(context, one)
+        if (widgetIds.isEmpty()) return
+        val sleeping = context.getSharedPreferences(WIDGET_PREF_NAME, MODE_PRIVATE).getBoolean(WIDGET_ALL_STOP, false)
+        // Keeps the process alive until the root commands finish.
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val values = if (sleeping) null else readValues()
+                for (id in widgetIds) updateOneWidget(context, id, sleeping, values)
+                if (values?.batteryInfo?.isCharging() == true)
+                    WidgetService().runSelfIntent(context, Intent().setAction(WIDGET_ONE_UPDATE).putExtra("isCharging", true))
+            } catch (ex: Exception) {
+                LogExt().e("BatteryInfoWidget", "Widget update failed: $ex")
+            } finally { pending?.finish() }
+        }
     }
 
-    fun updateOneWidget(baseContext: Context, widgetId: Int)
+    /** Null when root or ACC is unavailable, which is normal while the phone starts. */
+    private suspend fun readValues(): DashboardValues? = try {
+        DashboardValues(Acc.instance.getBatteryInfo(), null)
+    } catch (ex: Exception) {
+        LogExt().e("BatteryInfoWidget", "Unable to read battery information: $ex")
+        null
+    }
+
+    private suspend fun updateOneWidget(baseContext: Context, widgetId: Int, manualStop: Boolean, values: DashboardValues?)
     {
         val context = AppLanguages.localizedContext(baseContext)
         val sp = context.getSharedPreferences(WIDGET_PREF_NAME, MODE_PRIVATE)
-        val manualStop = sp.getBoolean(WIDGET_ALL_STOP, false)
         val widgetView = RemoteViews(context.packageName, R.layout.widget_battery_info)
 
         if (manualStop) { // sleep mode
@@ -166,106 +187,94 @@ class BatteryInfoWidget : AppWidgetProvider()
 
         //----------------------------------------------------------------------------------
 
-        GlobalScope.launch {
+        val batteryInfo = values?.batteryInfo
 
-            with(DashboardValues(Acc.instance.getBatteryInfo(), Acc.instance.isAccdRunning())) {
+        val swidgetId = widgetId.toString()
+        val showLabel = sp.getBoolean(swidgetId + WIDGET_SLABELS, true)
+        val replaceLabel = sp.getBoolean(swidgetId + WIDGET_SSYMBOL, false)
+        val showEndvalue = sp.getBoolean(swidgetId + WIDGET_SVALUE, true)
 
-                val swidgetId = widgetId.toString()
-                val showLabel = sp.getBoolean(swidgetId + WIDGET_SLABELS, true)
-                val replaceLabel = sp.getBoolean(swidgetId + WIDGET_SSYMBOL, false)
-                val showEndvalue = sp.getBoolean(swidgetId + WIDGET_SVALUE, true)
+        widgetView.setViewVisibility(R.id.battery_info_ll, VISIBLE)
+        widgetView.setViewVisibility(R.id.battery_icon, INVISIBLE)
 
-                widgetView.setViewVisibility(R.id.battery_info_ll, VISIBLE)
-                widgetView.setViewVisibility(R.id.battery_icon, INVISIBLE)
+        widgetView.setViewVisibility(R.id.status_line, if (sp.getBoolean(swidgetId + WIDGET_SSTATUS, true)) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.charging_line, if (sp.getBoolean(swidgetId + WIDGET_SCURRENT, true)) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.temper_line, if (sp.getBoolean(swidgetId + WIDGET_STEMP, true)) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.voltage_line, if (sp.getBoolean(swidgetId + WIDGET_SVOLT, true)) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.profile_line, if (sp.getBoolean(swidgetId + WIDGET_SPROFILE, true)) VISIBLE else GONE)
 
-                widgetView.setViewVisibility(R.id.status_line, if (sp.getBoolean(swidgetId + WIDGET_SSTATUS, true)) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.charging_line, if (sp.getBoolean(swidgetId + WIDGET_SCURRENT, true)) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.temper_line, if (sp.getBoolean(swidgetId + WIDGET_STEMP, true)) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.voltage_line, if (sp.getBoolean(swidgetId + WIDGET_SVOLT, true)) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.profile_line, if (sp.getBoolean(swidgetId + WIDGET_SPROFILE, true)) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.status_label, if (showLabel) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.charging_label, if (showLabel) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.temper_label, if (showLabel) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.voltage_label, if (showLabel) VISIBLE else GONE)
+        widgetView.setViewVisibility(R.id.profile_label, if (showLabel) VISIBLE else GONE)
 
-                widgetView.setViewVisibility(R.id.status_label, if (showLabel) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.charging_label, if (showLabel) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.temper_label, if (showLabel) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.voltage_label, if (showLabel) VISIBLE else GONE)
-                widgetView.setViewVisibility(R.id.profile_label, if (showLabel) VISIBLE else GONE)
+        val textColor = sp.getInt(swidgetId + WIDGET_TCOLOR, Color.BLACK)
+        val textSize = sp.getInt(swidgetId + WIDGET_TSIZE, 14)
+        val roundSize = sp.getInt(swidgetId + WIDGET_BROUND, 8)
+        val backgroundColor = sp.getInt(swidgetId + WIDGET_BCOLOR, Color.parseColor("#FFF5F5F5"))
+        val options: Bundle = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+        val mWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 100)
+        val mHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 100)
+        val gradient = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(backgroundColor, backgroundColor))
 
-                val textColor = sp.getInt(swidgetId + WIDGET_TCOLOR, Color.BLACK)
-                val textSize = sp.getInt(swidgetId + WIDGET_TSIZE, 14)
-                val roundSize = sp.getInt(swidgetId + WIDGET_BROUND, 8)
-                val backgroundColor = sp.getInt(swidgetId + WIDGET_BCOLOR, Color.parseColor("#FFF5F5F5"))
-                val options: Bundle = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
-                val mWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 100)
-                val mHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 100)
-                val gradient = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(backgroundColor, backgroundColor))
+        gradient.shape = GradientDrawable.RECTANGLE
+        gradient.cornerRadius = roundSize.toFloat()
+        widgetView.setImageViewBitmap(R.id.imbkgfck, gradient.toBitmap(mWidth, mHeight))
 
-                gradient.shape = GradientDrawable.RECTANGLE
-                gradient.cornerRadius = roundSize.toFloat()
-                widgetView.setImageViewBitmap(R.id.imbkgfck, gradient.toBitmap(mWidth, mHeight))
+        widgetView.setTextViewText(R.id.status_label, if (replaceLabel) "Ⓢ:" else context.getString(R.string.info_status))
+        widgetView.setTextViewText(R.id.status_out, batteryInfo?.status ?: context.getString(R.string.error_occurred))
+        widgetView.setTextViewTextSize(R.id.status_label, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextViewTextSize(R.id.status_out, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextColor(R.id.status_label, textColor)
+        widgetView.setTextColor(R.id.status_out, textColor)
 
-                widgetView.setTextViewText(R.id.status_label, if (replaceLabel) "Ⓢ:" else context.getString(R.string.info_status))
-                widgetView.setTextViewText(R.id.status_out, batteryInfo.status)
-                widgetView.setTextViewTextSize(R.id.status_label, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextViewTextSize(R.id.status_out, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextColor(R.id.status_label, textColor)
-                widgetView.setTextColor(R.id.status_out, textColor)
+        widgetView.setTextViewText(R.id.charging_label, if (replaceLabel) "Ⓒ:"
+        else if (batteryInfo?.isCharging() == true) context.getString(R.string.info_charging_speed)
+             else context.getString(R.string.info_discharging_speed))
 
-                widgetView.setTextViewText(R.id.charging_label, if (replaceLabel) "Ⓒ:"
-                else if (batteryInfo.isCharging()) context.getString(R.string.info_charging_speed)
-                     else context.getString(R.string.info_discharging_speed))
+        val prefc = Preferences(context)
 
-                val prefc = Preferences(context)
+        widgetView.setTextViewText(R.id.charging_out, batteryInfo?.getCurrentNow(prefc.currentInputUnitOfMeasure,
+        prefc.currentOutputUnitOfMeasure, true, showEndvalue) ?: "-")
 
-                val plus = if (Acc.instance.version < 202107280) batteryInfo.isCharging() else true
-                widgetView.setTextViewText(R.id.charging_out, batteryInfo.getCurrentNow(prefc.currentInputUnitOfMeasure,
-                prefc.currentOutputUnitOfMeasure, plus, showEndvalue))
+        widgetView.setTextViewTextSize(R.id.charging_label, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextViewTextSize(R.id.charging_out, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextColor(R.id.charging_label, textColor)
+        widgetView.setTextColor(R.id.charging_out, textColor)
 
-                widgetView.setTextViewTextSize(R.id.charging_label, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextViewTextSize(R.id.charging_out, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextColor(R.id.charging_label, textColor)
-                widgetView.setTextColor(R.id.charging_out, textColor)
+        widgetView.setTextViewText(R.id.temper_label, if (replaceLabel) "Ⓣ:" else context.getString(R.string.info_temperature))
+        widgetView.setTextViewText(R.id.temper_out, batteryInfo?.getTemperature(prefc.temperatureOutputUnitOfMeasure, showEndvalue) ?: "-")
+        widgetView.setTextViewTextSize(R.id.temper_label, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextViewTextSize(R.id.temper_out, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextColor(R.id.temper_label, textColor)
+        widgetView.setTextColor(R.id.temper_out, textColor)
 
-                widgetView.setTextViewText(R.id.temper_label, if (replaceLabel) "Ⓣ:" else context.getString(R.string.info_temperature))
-                widgetView.setTextViewText(R.id.temper_out, batteryInfo.getTemperature(prefc.temperatureOutputUnitOfMeasure, showEndvalue))
-                widgetView.setTextViewTextSize(R.id.temper_label, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextViewTextSize(R.id.temper_out, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextColor(R.id.temper_label, textColor)
-                widgetView.setTextColor(R.id.temper_out, textColor)
+        widgetView.setTextViewText(R.id.voltage_label, if (replaceLabel) "Ⓥ:" else context.getString(R.string.info_voltage))
+        widgetView.setTextViewText(R.id.voltage_out, batteryInfo?.getVoltageNow(prefc.voltageInputUnitOfMeasure, prefc.voltageOutputUnitOfMeasure, showEndvalue) ?: "-")
+        widgetView.setTextViewTextSize(R.id.voltage_label, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextViewTextSize(R.id.voltage_out, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextColor(R.id.voltage_label, textColor)
+        widgetView.setTextColor(R.id.voltage_out, textColor)
 
-                widgetView.setTextViewText(R.id.voltage_label, if (replaceLabel) "Ⓥ:" else context.getString(R.string.info_voltage))
-                widgetView.setTextViewText(R.id.voltage_out, batteryInfo.getVoltageNow(prefc.voltageInputUnitOfMeasure, prefc.voltageOutputUnitOfMeasure, showEndvalue))
-                widgetView.setTextViewTextSize(R.id.voltage_label, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextViewTextSize(R.id.voltage_out, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextColor(R.id.voltage_label, textColor)
-                widgetView.setTextColor(R.id.voltage_out, textColor)
+        widgetView.setTextViewText(R.id.profile_label, if (replaceLabel) "Ⓟ:" else context.getString(R.string.info_profile))
+        widgetView.setTextViewText(R.id.profile_out, getCurrentProfile(context))
+        widgetView.setTextViewTextSize(R.id.profile_label, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextViewTextSize(R.id.profile_out, COMPLEX_UNIT_SP, textSize.toFloat())
+        widgetView.setTextColor(R.id.profile_label, textColor)
+        widgetView.setTextColor(R.id.profile_out, textColor)
 
-                widgetView.setTextViewText(R.id.profile_label, if (replaceLabel) "Ⓟ:" else context.getString(R.string.info_profile))
-                widgetView.setTextViewText(R.id.profile_out, getCurrentProfile(context))
-                widgetView.setTextViewTextSize(R.id.profile_label, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextViewTextSize(R.id.profile_out, COMPLEX_UNIT_SP, textSize.toFloat())
-                widgetView.setTextColor(R.id.profile_label, textColor)
-                widgetView.setTextColor(R.id.profile_out, textColor)
+        widgetView.setOnClickPendingIntent(R.id.dash_click_left_zone,
+            PendingIntent.getBroadcast(context, widgetId,
+            Intent(context, BatteryInfoWidget::class.java).setAction(WIDGET_ACTION_CLICK)
+            .putExtra(WIDGET_ID_NAME, widgetId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
 
-                widgetView.setOnClickPendingIntent(R.id.dash_click_left_zone,
-                    PendingIntent.getBroadcast(context, widgetId,
-                    Intent(context, BatteryInfoWidget::class.java).setAction(WIDGET_ACTION_CLICK)
-                    .putExtra(WIDGET_ID_NAME, widgetId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        widgetView.setOnClickPendingIntent(R.id.dash_click_right_zone, // click
+            PendingIntent.getBroadcast(context, widgetId,
+                Intent(context, BatteryInfoWidget::class.java).setAction(WIDGET_ACTION_REVERSE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
 
-                widgetView.setOnClickPendingIntent(R.id.dash_click_right_zone, // click
-                    PendingIntent.getBroadcast(context, widgetId,
-                        Intent(context, BatteryInfoWidget::class.java).setAction(WIDGET_ACTION_REVERSE),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-
-                getInstance(context).updateAppWidget(widgetId, widgetView)
-
-                if (batteryInfo.isCharging())
-                {
-                    LogExt().d(javaClass.simpleName, "isCharging(): true, Send SelfUpdate $swidgetId")
-                    val intent = Intent().setAction(WIDGET_ONE_UPDATE).putExtra(WIDGET_ID_NAME, widgetId).putExtra("isCharging", true)
-                    WidgetService().runSelfIntent(context, intent)
-                }
-            }
-        }
+        getInstance(context).updateAppWidget(widgetId, widgetView)
     }
 
     suspend fun getCurrentProfile(context: Context): String
@@ -277,7 +286,7 @@ class BatteryInfoWidget : AppWidgetProvider()
 
     fun getAppWidgetIds(context: Context): IntArray
     {
-        val thisAppWidgetComponentName = ComponentName(context.packageName, javaClass.name)
+        val thisAppWidgetComponentName = ComponentName(context, BatteryInfoWidget::class.java)
         return AppWidgetManager.getInstance(context).getAppWidgetIds(thisAppWidgetComponentName)
     }
 
