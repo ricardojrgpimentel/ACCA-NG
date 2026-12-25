@@ -46,8 +46,8 @@ android {
         applicationId "com.accang.app"
         minSdk 26
         targetSdk 36
-        versionCode 49
-        versionName "2.0.0-ng-beta.9"
+        versionCode 50
+        versionName "2.0.0-ng-beta.10"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary true
