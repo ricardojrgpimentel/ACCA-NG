@@ -18,6 +18,7 @@ import mattecarra.accapp.acc.ConfigUpdaterEnable
 import mattecarra.accapp.database.AccaRoomDatabase
 import mattecarra.accapp.database.ScheduleDao
 import mattecarra.accapp.djs.Djs
+import mattecarra.accapp.djs.ScheduleFile
 import mattecarra.accapp.models.AccConfig
 import mattecarra.accapp.models.ScheduleProfile
 import mattecarra.accapp.models.Schedule
@@ -61,7 +62,10 @@ class SchedulesViewModel(application: Application) : AndroidViewModel(applicatio
     private suspend fun readSchedules(): List<Schedule> = Djs.instance.list().mapNotNull { entry ->
         val scheduleProfile = getScheduleProfileById(entry.scheduleProfileId)
         if (scheduleProfile != null)
-            Schedule(entry.isEnabled, entry.time, entry.executeOnce, entry.executeOnBoot, scheduleProfile)
+            Schedule(entry.isEnabled, entry.time, entry.executeOnce, entry.executeOnBoot, scheduleProfile).also {
+                // Saved by a version whose boot schedules ran before ACC was ready.
+                if (it.runsOnBoot() && ScheduleFile.WAIT_FOR_ACC !in entry.command) save(it)
+            }
         else {
             Djs.instance.deleteById(entry.scheduleProfileId)
             null

@@ -67,12 +67,33 @@ class ScheduleFileTest {
             writeText("#!/bin/sh\nprintf '%s\\n' \"\$@\"\n"); setExecutable(true)
         }
         val run = ProcessBuilder("sh", "-c", line.removePrefix("2200 ")
-            .replace("/dev/.vr25/acc/acca", "'${acca.absolutePath}'").replace(": --delete; : --boot", ":")).start()
+            .replace("/dev/.vr25/acc/acca", "'${acca.absolutePath}'")
+            .replace("/dev/.vr25/acc/.config-ver", "'${acca.absolutePath}'").replace(": --delete; : --boot", ":")).start()
         val arguments = run.inputStream.bufferedReader().readLines()
         assertEquals(0, run.waitFor())
         assertTrue(arguments.contains("apply_on_boot=$hook"))
         assertTrue(arguments.contains("apply_on_plug=first second"))
         assertFalse(sentinel.exists())
+    }
+
+    @Test fun onlyBootSchedulesWaitForAccBeforeSavingSettings() {
+        fun command(time: String, onBoot: Boolean) = Schedule(true, time, false, onBoot, ScheduleProfile(1, "", AccConfig()))
+            .getCommand(AccHandler(Acc.bundledVersion), ConfigUpdaterEnable())
+        for (command in listOf(command("boot", false), command("2200", true))) {
+            assertTrue(command.startsWith(": accaScheduleId1; ${ScheduleFile.WAIT_FOR_ACC}; env "))
+            assertEquals(1, handler.parse("boot $command")?.scheduleProfileId)
+        }
+        assertFalse(command("2200", false).contains("until"))
+
+        val ready = folder.newFile()
+        ready.delete()
+        val wait = ScheduleFile.WAIT_FOR_ACC.replace("/dev/.vr25/acc/.config-ver", "'${ready.absolutePath}'")
+        val process = ProcessBuilder("sh", "-c", "$wait; echo saved").start()
+        Thread.sleep(300)
+        assertTrue(process.isAlive)
+        ready.createNewFile()
+        assertTrue(process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals("saved", process.inputStream.bufferedReader().readText().trim())
     }
 
     @Test fun scheduleTypesSurviveSavingAndReading() {

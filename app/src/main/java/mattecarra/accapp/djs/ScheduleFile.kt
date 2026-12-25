@@ -26,6 +26,13 @@ internal object ScheduleFile {
     }
 
     const val ON_BOOT = ": --boot"
+
+    /**
+     * DJS runs its boot entries at once, but ACC only starts when Android has
+     * finished booting (it waits up to 5 minutes). Until it writes this file it
+     * cannot save settings, and the schedule would be lost without any error.
+     */
+    const val WAIT_FOR_ACC = "n=0; until [ -f /dev/.vr25/acc/.config-ver ] || [ \$n -ge 200 ]; do sleep 2; n=\$((n+1)); done"
     private const val ON_BOOT_DISABLED = ":--boot"
 
     /** Writes [line] in place of the entry with this [id] (or at the end), or removes it when null. */

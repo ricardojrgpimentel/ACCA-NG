@@ -10,7 +10,9 @@ data class Schedule(val isEnabled: Boolean, val time: String, val executeOnce: B
     private val timeRegex = """([0-9]{2})([0-9]{2})""".toRegex()
 
     fun getCommand(acc: AccInterface, controls: ConfigUpdaterEnable): String {
-        val string = StringBuilder("${ScheduleFile.marker(profile.uid)} ${ConfigUpdater(profile.accConfig, controls).concatenateCommands(acc)}")
+        val string = StringBuilder("${ScheduleFile.marker(profile.uid)} ")
+        if (runsOnBoot()) string.append("${ScheduleFile.WAIT_FOR_ACC}; ")
+        string.append("${ConfigUpdater(profile.accConfig, controls).concatenateCommands(acc)}")
 
         if(executeOnce)
             string.append("; : --delete")
@@ -29,6 +31,8 @@ data class Schedule(val isEnabled: Boolean, val time: String, val executeOnce: B
                 Time(hour.toInt(), minute.toInt())
             }
     }
+
+    fun runsOnBoot(): Boolean = isBootSchedule() || executeOnBoot
 
     fun isBootSchedule(): Boolean {
         return time == "boot"
