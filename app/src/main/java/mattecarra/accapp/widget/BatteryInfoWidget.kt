@@ -144,8 +144,9 @@ class BatteryInfoWidget : AppWidgetProvider()
             try {
                 val values = if (sleeping) null else readValues()
                 for (id in widgetIds) updateOneWidget(context, id, sleeping, values)
-                if (values?.batteryInfo?.isCharging() == true)
-                    WidgetService().runSelfIntent(context, Intent().setAction(WIDGET_ONE_UPDATE).putExtra("isCharging", true))
+                // The service decides whether to schedule another update. It is also needed
+                // on battery, to notice when the charger is connected.
+                if (!sleeping) WidgetService().runSelfIntent(context, Intent().setAction(WIDGET_ONE_UPDATE))
             } catch (ex: Exception) {
                 LogExt().e("BatteryInfoWidget", "Widget update failed: $ex")
             } finally { pending?.finish() }
