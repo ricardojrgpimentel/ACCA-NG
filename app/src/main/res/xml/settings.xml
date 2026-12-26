@@ -17,6 +17,12 @@
             android:title="@string/ng_engine_notifications_title"
             android:summary="@string/ng_engine_notifications_summary"
             app:iconSpaceReserved="false" />
+        <Preference
+            app:layout="@layout/preference_acca"
+            android:key="ng_remove"
+            android:title="@string/ng_remove_title"
+            android:summary="@string/ng_remove_summary"
+            app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
     <PreferenceCategory

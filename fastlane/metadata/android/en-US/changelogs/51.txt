@@ -1,0 +1,1 @@
+Remove ACC-NG from Settings: normal charging is restored, and the app can be uninstalled too. ACC-NG 1.0.10 fixes the phone being left not charging after stopping or uninstalling while charging was paused.

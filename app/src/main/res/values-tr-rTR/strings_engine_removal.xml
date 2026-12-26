@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">ACC-NG’yi kaldır</string>
+    <string name="ng_remove_summary">Normal şarjı geri getirir ve motoru telefondan kaldırır.</string>
+    <string name="ng_remove_message">Şarjı sınır olmadan yeniden Android yönetir. ACC-NG ayarları ve zamanlamalarınız silinir. Profilleriniz uygulamada kalır.</string>
+    <string name="ng_remove_done">ACC-NG kaldırıldı ve telefon normal şarj oluyor. Yeniden kullanmak için AccA-NG’yi açın.</string>
+    <string name="ng_remove_app">Uygulamayı da kaldır</string>
+    <string name="ng_remove_failed">ACC-NG kaldırılamadı. Telefonu yeniden başlatıp tekrar deneyin.</string>
+</resources>

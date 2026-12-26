@@ -17,7 +17,7 @@ import java.net.URL
 
 object Acc {
     // ACC-NG release code is independent of its tested upstream config schema.
-    const val bundledVersion = 202610129
+    const val bundledVersion = 202612260
 
     /**
      * App files dir. Must be initialised from MainApplication.onCreate via

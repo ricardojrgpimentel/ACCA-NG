@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Gỡ ACC-NG</string>
+    <string name="ng_remove_summary">Khôi phục việc sạc bình thường và gỡ bộ máy khỏi điện thoại.</string>
+    <string name="ng_remove_message">Android sẽ lại điều khiển việc sạc, không có giới hạn. Cài đặt ACC-NG và các lịch của bạn sẽ bị xóa. Hồ sơ của bạn vẫn còn trong ứng dụng.</string>
+    <string name="ng_remove_done">Đã gỡ ACC-NG và điện thoại sạc bình thường. Để dùng lại, hãy mở AccA-NG.</string>
+    <string name="ng_remove_app">Gỡ cài đặt cả ứng dụng</string>
+    <string name="ng_remove_failed">Không thể gỡ ACC-NG. Hãy khởi động lại điện thoại rồi thử lại.</string>
+</resources>

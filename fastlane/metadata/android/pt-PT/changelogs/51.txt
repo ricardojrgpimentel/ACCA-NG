@@ -1,0 +1,1 @@
+Remover o ACC-NG nas Definições: o carregamento normal é reposto e podes desinstalar também a app. O ACC-NG 1.0.10 corrige o telemóvel ficar sem carregar depois de parar ou desinstalar com a carga em pausa.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Видалити ACC-NG</string>
+    <string name="ng_remove_summary">Відновлює звичайне заряджання та видаляє рушій із телефона.</string>
+    <string name="ng_remove_message">Заряджанням знову керуватиме Android, без обмежень. Налаштування ACC-NG і ваші розклади буде видалено. Ваші профілі залишаться в застосунку.</string>
+    <string name="ng_remove_done">ACC-NG видалено, телефон заряджається як зазвичай. Щоб користуватися ним знову, відкрийте AccA-NG.</string>
+    <string name="ng_remove_app">Видалити й застосунок</string>
+    <string name="ng_remove_failed">Не вдалося видалити ACC-NG. Перезапустіть телефон і спробуйте ще раз.</string>
+</resources>

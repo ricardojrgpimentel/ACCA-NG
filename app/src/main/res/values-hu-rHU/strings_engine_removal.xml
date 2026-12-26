@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">ACC-NG eltávolítása</string>
+    <string name="ng_remove_summary">Visszaállítja a normál töltést, és eltávolítja a motort a telefonról.</string>
+    <string name="ng_remove_message">A töltést ismét az Android vezérli, korlátok nélkül. Az ACC-NG beállításai és az ütemezések törlődnek. A profilok megmaradnak az alkalmazásban.</string>
+    <string name="ng_remove_done">Az ACC-NG eltávolítva, a telefon normálisan töltődik. Az újbóli használathoz nyisd meg az AccA-NG alkalmazást.</string>
+    <string name="ng_remove_app">Az alkalmazás eltávolítása is</string>
+    <string name="ng_remove_failed">Az ACC-NG eltávolítása nem sikerült. Indítsd újra a telefont, és próbáld újra.</string>
+</resources>

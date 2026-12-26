@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Rimuovi ACC-NG</string>
+    <string name="ng_remove_summary">Ripristina la ricarica normale e rimuove il motore dal telefono.</string>
+    <string name="ng_remove_message">Android tornerà a controllare la ricarica, senza limiti. Le impostazioni di ACC-NG e le tue pianificazioni vengono eliminate. I tuoi profili restano nell’app.</string>
+    <string name="ng_remove_done">ACC-NG è stato rimosso e il telefono si ricarica normalmente. Per usarlo di nuovo, apri AccA-NG.</string>
+    <string name="ng_remove_app">Disinstalla anche l’app</string>
+    <string name="ng_remove_failed">Impossibile rimuovere ACC-NG. Riavvia il telefono e riprova.</string>
+</resources>

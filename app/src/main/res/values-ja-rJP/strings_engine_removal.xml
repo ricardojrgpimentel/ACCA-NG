@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">ACC-NG を削除</string>
+    <string name="ng_remove_summary">通常の充電に戻し、エンジンを端末から削除します。</string>
+    <string name="ng_remove_message">充電は再び Android が制御し、制限はなくなります。ACC-NG の設定とスケジュールは削除されます。プロファイルはアプリに残ります。</string>
+    <string name="ng_remove_done">ACC-NG を削除しました。端末は通常どおり充電されます。再び使うには AccA-NG を開いてください。</string>
+    <string name="ng_remove_app">アプリもアンインストール</string>
+    <string name="ng_remove_failed">ACC-NG を削除できませんでした。端末を再起動して、もう一度お試しください。</string>
+</resources>

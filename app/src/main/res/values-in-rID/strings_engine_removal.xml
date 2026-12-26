@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Hapus ACC-NG</string>
+    <string name="ng_remove_summary">Memulihkan pengisian normal dan menghapus mesin dari ponsel.</string>
+    <string name="ng_remove_message">Android akan kembali mengontrol pengisian daya, tanpa batas. Setelan ACC-NG dan jadwal Anda dihapus. Profil Anda tetap ada di aplikasi.</string>
+    <string name="ng_remove_done">ACC-NG telah dihapus dan ponsel mengisi daya secara normal. Untuk memakainya lagi, buka AccA-NG.</string>
+    <string name="ng_remove_app">Hapus instalan aplikasi juga</string>
+    <string name="ng_remove_failed">Tidak dapat menghapus ACC-NG. Mulai ulang ponsel lalu coba lagi.</string>
+</resources>

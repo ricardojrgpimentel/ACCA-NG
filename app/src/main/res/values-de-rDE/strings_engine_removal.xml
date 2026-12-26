@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">ACC-NG entfernen</string>
+    <string name="ng_remove_summary">Stellt das normale Laden wieder her und entfernt die Engine vom Telefon.</string>
+    <string name="ng_remove_message">Android steuert das Laden wieder selbst, ohne Grenzwerte. Die ACC-NG-Einstellungen und deine Zeitpläne werden gelöscht. Deine Profile bleiben in der App.</string>
+    <string name="ng_remove_done">ACC-NG wurde entfernt und das Telefon lädt normal. Öffne AccA-NG, um es wieder zu verwenden.</string>
+    <string name="ng_remove_app">App ebenfalls deinstallieren</string>
+    <string name="ng_remove_failed">ACC-NG konnte nicht entfernt werden. Starte das Telefon neu und versuche es noch einmal.</string>
+</resources>
