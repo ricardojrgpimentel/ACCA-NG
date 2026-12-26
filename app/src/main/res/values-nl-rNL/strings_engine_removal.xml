@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">ACC-NG verwijderen</string>
+    <string name="ng_remove_summary">Herstelt normaal opladen en verwijdert de engine van de telefoon.</string>
+    <string name="ng_remove_message">Android regelt het opladen weer, zonder limieten. De instellingen van ACC-NG en je schema’s worden verwijderd. Je profielen blijven in de app.</string>
+    <string name="ng_remove_done">ACC-NG is verwijderd en de telefoon laadt normaal op. Open AccA-NG om het weer te gebruiken.</string>
+    <string name="ng_remove_app">Ook de app verwijderen</string>
+    <string name="ng_remove_failed">ACC-NG kon niet worden verwijderd. Start de telefoon opnieuw en probeer het nog eens.</string>
+</resources>

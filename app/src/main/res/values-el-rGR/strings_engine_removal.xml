@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Κατάργηση του ACC-NG</string>
+    <string name="ng_remove_summary">Επαναφέρει την κανονική φόρτιση και αφαιρεί τη μηχανή από το τηλέφωνο.</string>
+    <string name="ng_remove_message">Το Android θα ελέγχει ξανά τη φόρτιση, χωρίς όρια. Οι ρυθμίσεις του ACC-NG και τα προγράμματά σας διαγράφονται. Τα προφίλ σας παραμένουν στην εφαρμογή.</string>
+    <string name="ng_remove_done">Το ACC-NG καταργήθηκε και το τηλέφωνο φορτίζει κανονικά. Για να το χρησιμοποιήσετε ξανά, ανοίξτε το AccA-NG.</string>
+    <string name="ng_remove_app">Απεγκατάσταση και της εφαρμογής</string>
+    <string name="ng_remove_failed">Δεν ήταν δυνατή η κατάργηση του ACC-NG. Επανεκκινήστε το τηλέφωνο και δοκιμάστε ξανά.</string>
+</resources>

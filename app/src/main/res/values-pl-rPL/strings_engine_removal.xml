@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Usuń ACC-NG</string>
+    <string name="ng_remove_summary">Przywraca normalne ładowanie i usuwa silnik z telefonu.</string>
+    <string name="ng_remove_message">Android znów będzie sterował ładowaniem, bez limitów. Ustawienia ACC-NG i harmonogramy zostaną usunięte. Profile pozostaną w aplikacji.</string>
+    <string name="ng_remove_done">ACC-NG usunięto, a telefon ładuje się normalnie. Aby użyć go ponownie, otwórz AccA-NG.</string>
+    <string name="ng_remove_app">Odinstaluj też aplikację</string>
+    <string name="ng_remove_failed">Nie udało się usunąć ACC-NG. Uruchom telefon ponownie i spróbuj jeszcze raz.</string>
+</resources>

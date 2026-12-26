@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">移除 ACC-NG</string>
+    <string name="ng_remove_summary">恢復正常充電，並從手機中移除引擎。</string>
+    <string name="ng_remove_message">充電將重新由 Android 控制，不再有限制。ACC-NG 設定和您的排程會被刪除。您的設定檔會保留在應用程式中。</string>
+    <string name="ng_remove_done">ACC-NG 已移除，手機可正常充電。如需再次使用，請開啟 AccA-NG。</string>
+    <string name="ng_remove_app">同時解除安裝應用程式</string>
+    <string name="ng_remove_failed">無法移除 ACC-NG。請重新啟動手機後再試一次。</string>
+</resources>

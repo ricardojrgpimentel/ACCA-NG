@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Remove ACC-NG</string>
+    <string name="ng_remove_summary">Turn normal charging back on and remove the engine from the phone.</string>
+    <string name="ng_remove_message">Android will control charging again, without limits. The ACC-NG settings and your schedules are deleted. Your profiles stay in the app.</string>
+    <string name="ng_remove_done">ACC-NG was removed and the phone charges normally. To use it again, open AccA-NG.</string>
+    <string name="ng_remove_app">Uninstall the app too</string>
+    <string name="ng_remove_failed">Could not remove ACC-NG. Restart the phone and try again.</string>
+</resources>

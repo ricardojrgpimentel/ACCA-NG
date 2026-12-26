@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">ACC-NG ඉවත් කරන්න</string>
+    <string name="ng_remove_summary">සාමාන්‍ය ආරෝපණය යළි සක්‍රිය කර එන්ජිම දුරකථනයෙන් ඉවත් කරයි.</string>
+    <string name="ng_remove_message">Android විසින් සීමා නොමැතිව ආරෝපණය යළි පාලනය කරයි. ACC-NG සැකසුම් සහ ඔබේ කාලසටහන් මකා දමනු ලැබේ. ඔබේ පැතිකඩ යෙදුමේ පවතී.</string>
+    <string name="ng_remove_done">ACC-NG ඉවත් කරන ලදී, දුරකථනය සාමාන්‍ය ලෙස ආරෝපණය වේ. එය යළි භාවිත කිරීමට AccA-NG විවෘත කරන්න.</string>
+    <string name="ng_remove_app">යෙදුමද අස්ථාපනය කරන්න</string>
+    <string name="ng_remove_failed">ACC-NG ඉවත් කිරීමට නොහැකි විය. දුරකථනය යළි ආරම්භ කර නැවත උත්සාහ කරන්න.</string>
+</resources>

@@ -16,6 +16,7 @@ import mattecarra.accapp.Preferences
 import mattecarra.accapp.R
 import mattecarra.accapp.acc.Acc
 import mattecarra.accapp.acc.AccNg
+import mattecarra.accapp.acc.AccRemoval
 import mattecarra.accapp.dialogs.*
 import mattecarra.accapp.utils.Constants.ACC_VERSION
 import mattecarra.accapp.djs.Djs
@@ -116,6 +117,11 @@ class SettingsFragment : PreferenceFragmentCompat(), CoroutineScope {
                 }
             }
             false // Reflect only the value confirmed by the engine.
+        }
+
+        findPreference<Preference>("ng_remove")?.setOnPreferenceClickListener {
+            confirmRemoval()
+            true
         }
 
         val accVersion = findPreference<Preference>(ACC_VERSION)
@@ -249,6 +255,46 @@ class SettingsFragment : PreferenceFragmentCompat(), CoroutineScope {
         if(Acc.instance.version >= 202002290) {
             findPreference<Preference>("current_measure_unit")?.isEnabled = false
             findPreference<Preference>("voltage_measure_unit")?.isEnabled = false
+        }
+    }
+
+    private fun confirmRemoval() {
+        MaterialDialog(requireContext()).show {
+            title(R.string.ng_remove_title)
+            message(R.string.ng_remove_message)
+            positiveButton(R.string.ng_remove_title) { removeEngine() }
+            negativeButton(android.R.string.cancel)
+        }
+    }
+
+    private fun removeEngine() {
+        val activity = requireActivity()
+        launch {
+            val progress = MaterialDialog(activity).show {
+                title(R.string.ng_remove_title)
+                progress(R.string.wait)
+                cancelOnTouchOutside(false)
+                onKeyCodeBackPressed { false }
+            }
+            val removed = try {
+                AccRemoval.remove(activity.applicationContext)
+            } finally {
+                progress.dismiss()
+            }
+            MaterialDialog(activity).show {
+                title(R.string.ng_remove_title)
+                message(if (removed) R.string.ng_remove_done else R.string.ng_remove_failed)
+                cancelOnTouchOutside(false)
+                if (removed) {
+                    // The rest of the app cannot be used without the engine.
+                    onKeyCodeBackPressed { false }
+                    negativeButton(android.R.string.ok) { activity.finishAffinity() }
+                    positiveButton(R.string.ng_remove_app) {
+                        activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", activity.packageName, null)))
+                        activity.finishAffinity()
+                    }
+                } else positiveButton(android.R.string.ok)
+            }
         }
     }
 }

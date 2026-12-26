@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Remover o ACC-NG</string>
+    <string name="ng_remove_summary">Restaura o carregamento normal e remove o motor do celular.</string>
+    <string name="ng_remove_message">O Android volta a controlar o carregamento, sem limites. As configurações do ACC-NG e seus agendamentos são apagados. Seus perfis continuam no app.</string>
+    <string name="ng_remove_done">O ACC-NG foi removido e o celular carrega normalmente. Para usá-lo de novo, abra o AccA-NG.</string>
+    <string name="ng_remove_app">Desinstalar também o app</string>
+    <string name="ng_remove_failed">Não foi possível remover o ACC-NG. Reinicie o celular e tente de novo.</string>
+</resources>

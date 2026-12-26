@@ -17,6 +17,8 @@
 
     <!-- Widget updater runs as a foreground service on modern Android. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Offers to uninstall the app itself after removing the engine. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 

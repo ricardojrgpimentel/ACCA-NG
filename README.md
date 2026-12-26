@@ -24,7 +24,7 @@ for controlling charging on rooted Android devices. Maintained by
   21 locales, with English fallback for older untranslated text.
 
 The app bundles [ACC-NG](https://github.com/ricardojrgpimentel/ACC-NG)
-**v1.0.9-ng prerelease**, based on ACC v2023.10.16, and DJS **v2021.12.14**.
+**v1.0.10-ng prerelease**, based on ACC v2023.10.16, and DJS **v2021.12.14**.
 The engine controls charging in the background; limits come from your settings
 and profiles. Disabling engine notifications does not disable charging protection.
 
@@ -72,8 +72,8 @@ voltage control; successful mcc/mcv, independent OEM policy and physical
 KSU/APatch/other-device validation remain pending. See the
 [validation record](docs/acc-ng-validation.md) for each trial's exact scope.
 
-Current prereleases: [signed beta.10 APK](https://github.com/ricardojrgpimentel/ACCA-NG/releases/tag/v2.0.0-ng-beta.10)
-and [ACC-NG v1.0.9-ng module](https://github.com/ricardojrgpimentel/ACC-NG/releases/tag/v1.0.9-ng).
+Current prereleases: [signed beta.11 APK](https://github.com/ricardojrgpimentel/ACCA-NG/releases/tag/v2.0.0-ng-beta.11)
+and [ACC-NG v1.0.10-ng module](https://github.com/ricardojrgpimentel/ACC-NG/releases/tag/v1.0.10-ng).
 
 Review [ACC-NG documentation](https://github.com/ricardojrgpimentel/ACC-NG)
 before changing charging controls. The GPL warranty disclaimer applies.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">إزالة ACC-NG</string>
+    <string name="ng_remove_summary">يعيد الشحن العادي ويزيل المحرك من الهاتف.</string>
+    <string name="ng_remove_message">سيتحكم Android في الشحن مجددًا دون حدود. ستُحذف إعدادات ACC-NG وجداولك. تبقى ملفاتك الشخصية في التطبيق.</string>
+    <string name="ng_remove_done">تمت إزالة ACC-NG والهاتف يشحن بشكل طبيعي. لاستخدامه مجددًا، افتح AccA-NG.</string>
+    <string name="ng_remove_app">إلغاء تثبيت التطبيق أيضًا</string>
+    <string name="ng_remove_failed">تعذرت إزالة ACC-NG. أعد تشغيل الهاتف وحاول مرة أخرى.</string>
+</resources>

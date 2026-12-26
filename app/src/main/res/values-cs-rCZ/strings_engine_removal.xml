@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ng_remove_title">Odebrat ACC-NG</string>
+    <string name="ng_remove_summary">Obnoví běžné nabíjení a odebere modul z telefonu.</string>
+    <string name="ng_remove_message">Nabíjení bude opět řídit Android, bez limitů. Nastavení ACC-NG a vaše plány budou smazány. Vaše profily zůstanou v aplikaci.</string>
+    <string name="ng_remove_done">ACC-NG byl odebrán a telefon se nabíjí normálně. Chcete-li ho znovu použít, otevřete AccA-NG.</string>
+    <string name="ng_remove_app">Odinstalovat i aplikaci</string>
+    <string name="ng_remove_failed">ACC-NG se nepodařilo odebrat. Restartujte telefon a zkuste to znovu.</string>
+</resources>
